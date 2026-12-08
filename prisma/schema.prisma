@@ -1,0 +1,333 @@
+// prisma/schema.prisma
+
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// ENUMS DE NEGOCIO
+// ==========================================
+
+enum Role {
+  ADMIN
+  CASHIER
+  CUSTOMER
+}
+
+enum ContactStatus {
+  ACTIVE
+  INACTIVE_UPDATED
+}
+
+enum RecoveryChannel {
+  EMAIL
+  SMS
+}
+
+enum CashRegisterStatus {
+  OPEN
+  CLOSED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  QR_TRANSFER
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  ON_THE_WAY
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderSource {
+  WEB
+  SOCIAL_MEDIA
+}
+
+// ==========================================
+// 1. USUARIOS, IDENTIDAD PERMANENTE Y SEGURIDAD
+// ==========================================
+
+model User {
+  id        String    @id @default(uuid())
+  ecorreo   String    @unique
+  phone     String    @unique
+  password  String
+  fullName  String    @map("full_name")
+  role      Role      @default(CUSTOMER)
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  deletedBy String?   @map("deleted_by")
+
+  contacts            CustomerContact[]
+  addresses           CustomerAddress[]
+  passwordResetTokens PasswordResetToken[]
+  cashRegisters       CashRegister[]
+  posSales            PosSale[]
+  cart                Cart?
+  orders              Order[]
+  auditLogs           AuditLog[]
+
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model CustomerContact {
+  id        String        @id @default(uuid())
+  userId    String?       @map("user_id")
+  ecorreo   String?
+  phone     String?
+  status    ContactStatus @default(ACTIVE)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  // Tabla permanente: sin deletedAt
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  posSales PosSale[]
+
+  @@index([phone, status])
+  @@index([ecorreo, status])
+  @@map("customer_contacts")
+}
+
+model PasswordResetToken {
+  id        String          @id @default(uuid())
+  userId    String          @map("user_id")
+  code      String
+  channel   RecoveryChannel
+  expiresAt DateTime        @map("expires_at")
+  usedAt    DateTime?       @map("used_at")
+  createdAt DateTime        @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, code])
+  @@map("password_reset_tokens")
+}
+
+model CustomerAddress {
+  id          String    @id @default(uuid())
+  userId      String    @map("user_id")
+  addressLine String    @map("address_line")
+  district    String
+  reference   String?
+  isDefault   Boolean   @default(false) @map("is_default")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  deletedBy   String?   @map("deleted_by")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  orders Order[]
+
+  @@index([deletedAt])
+  @@map("customer_addresses")
+}
+
+// ==========================================
+// 2. CATÁLOGO E INVENTARIO CENTRALIZADO
+// ==========================================
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  description String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  deletedBy   String?   @map("deleted_by")
+
+  products Product[]
+
+  @@index([deletedAt])
+  @@map("categories")
+}
+
+model Product {
+  id           String    @id @default(uuid())
+  categoryId   String    @map("category_id")
+  sku          String    @unique
+  name         String
+  description  String?
+  purchaseCost Decimal   @map("purchase_cost") @db.Decimal(10, 2)
+  salePrice    Decimal   @map("sale_price") @db.Decimal(10, 2)
+  stock        Int       @default(0)
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+  deletedBy    String?   @map("deleted_by")
+
+  category     Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  posSaleItems PosSaleItem[]
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
+
+  @@index([deletedAt])
+  @@map("products")
+}
+
+// ==========================================
+// 3. PUNTO DE VENTA (POS) Y CAJA
+// ==========================================
+
+model CashRegister {
+  id             String             @id @default(uuid())
+  cashierId      String             @map("cashier_id")
+  openedAt       DateTime           @default(now()) @map("opened_at")
+  closedAt       DateTime?          @map("closed_at")
+  initialAmount  Decimal            @map("initial_amount") @db.Decimal(10, 2)
+  expectedAmount Decimal?           @map("expected_amount") @db.Decimal(10, 2)
+  actualAmount   Decimal?           @map("actual_amount") @db.Decimal(10, 2)
+  status         CashRegisterStatus @default(OPEN)
+  deletedAt      DateTime?          @map("deleted_at")
+  deletedBy      String?            @map("deleted_by")
+
+  cashier  User      @relation(fields: [cashierId], references: [id], onDelete: Restrict)
+  posSales PosSale[]
+
+  @@index([deletedAt])
+  @@map("cash_registers")
+}
+
+model PosSale {
+  id                String        @id @default(uuid())
+  cashRegisterId    String        @map("cash_register_id")
+  cashierId         String        @map("cashier_id")
+  customerContactId String?       @map("customer_contact_id")
+  receiptNumber     String        @unique @map("receipt_number")
+  totalAmount       Decimal       @map("total_amount") @db.Decimal(10, 2)
+  paymentMethod     PaymentMethod @map("payment_method")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  deletedAt         DateTime?     @map("deleted_at")
+  deletedBy         String?       @map("deleted_by")
+
+  cashRegister    CashRegister     @relation(fields: [cashRegisterId], references: [id], onDelete: Restrict)
+  cashier         User             @relation(fields: [cashierId], references: [id], onDelete: Restrict)
+  customerContact CustomerContact? @relation(fields: [customerContactId], references: [id], onDelete: Restrict)
+  items           PosSaleItem[]
+
+  @@index([deletedAt])
+  @@map("pos_sales")
+}
+
+model PosSaleItem {
+  id        String    @id @default(uuid())
+  posSaleId String    @map("pos_sale_id")
+  productId String    @map("product_id")
+  quantity  Int
+  unitPrice Decimal   @map("unit_price") @db.Decimal(10, 2)
+  subtotal  Decimal   @db.Decimal(10, 2)
+  deletedAt DateTime? @map("deleted_at")
+
+  posSale PosSale @relation(fields: [posSaleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([deletedAt])
+  @@map("pos_sale_items")
+}
+
+// ==========================================
+// 4. CARRITO Y E-COMMERCE / LOGÍSTICA
+// ==========================================
+
+model Cart {
+  id        String    @id @default(uuid())
+  userId    String    @unique @map("user_id")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@index([deletedAt])
+  @@map("carts")
+}
+
+model CartItem {
+  id        String    @id @default(uuid())
+  cartId    String    @map("cart_id")
+  productId String    @map("product_id")
+  quantity  Int
+  deletedAt DateTime? @map("deleted_at")
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([cartId, productId])
+  @@index([deletedAt])
+  @@map("cart_items")
+}
+
+model Order {
+  id                  String      @id @default(uuid())
+  customerId          String?     @map("customer_id")
+  addressId           String?     @map("address_id")
+  deliveryAddressText String?     @map("delivery_address_text")
+  recipientName       String?     @map("recipient_name")
+  recipientPhone      String?     @map("recipient_phone")
+  orderNumber         String      @unique @map("order_number")
+  totalProductsAmount Decimal     @map("total_products_amount") @db.Decimal(10, 2)
+  status              OrderStatus @default(PENDING)
+  source              OrderSource @default(WEB)
+  notes               String?
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+  deletedAt           DateTime?   @map("deleted_at")
+  deletedBy           String?     @map("deleted_by")
+
+  customer User?            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  address  CustomerAddress? @relation(fields: [addressId], references: [id], onDelete: Restrict)
+  items    OrderItem[]
+
+  @@index([deletedAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String    @id @default(uuid())
+  orderId   String    @map("order_id")
+  productId String    @map("product_id")
+  quantity  Int
+  unitPrice Decimal   @map("unit_price") @db.Decimal(10, 2)
+  subtotal  Decimal   @db.Decimal(10, 2)
+  deletedAt DateTime? @map("deleted_at")
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([deletedAt])
+  @@map("order_items")
+}
+
+// ==========================================
+// 5. AUDITORÍA DE EVENTOS (NO SE RESETEA EN SEED)
+// ==========================================
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?  @map("user_id")
+  method     String
+  url        String
+  statusCode Int      @map("status_code")
+  durationMs Int      @map("duration_ms")
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  @@map("audit_logs")
+}
