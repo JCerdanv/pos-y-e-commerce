@@ -62,7 +62,7 @@ export class CatalogService {
   }
 
   // ==========================================
-  // PRODUCTOS (VITRINA PÚBLICA VS GESTIÓN INTERNA)
+  // PRODUCTOS (VITRINA PÚBLICA VS GESTIÓN INTERNA) AGRUPADOS POR CATEGORÍA
   // ==========================================
 
   async createProduct(dto: CreateProductDto) {
@@ -87,56 +87,102 @@ export class CatalogService {
     });
   }
 
+
   // Vitrina pública E-commerce: oculta agotados y NUNCA expone purchaseCost
   async findPublicCatalog(categoryId?: string, search?: string) {
-    return this.prisma.product.findMany({
+    const productFilter = {
+      deletedAt: null,
+      isActive: true,
+      stock: { gt: 0 },
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' as const } },
+              { sku: { contains: search, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
+
+    const categories = await this.prisma.category.findMany({
       where: {
         deletedAt: null,
-        isActive: true,
-        stock: { gt: 0 },
-        ...(categoryId ? { categoryId } : {}),
-        ...(search
-          ? {
-              OR: [
-                { name: { contains: search, mode: 'insensitive' } },
-                { sku: { contains: search, mode: 'insensitive' } },
-              ],
-            }
-          : {}),
+        ...(categoryId ? { id: categoryId } : {}),
+        products: { some: productFilter }, // Solo devuelve categorías con productos disponibles
       },
       select: {
         id: true,
-        sku: true,
         name: true,
         description: true,
-        salePrice: true,
-        stock: true,
-        category: { select: { id: true, name: true } },
+        products: {
+          where: productFilter,
+          select: {
+            id: true,
+            sku: true,
+            name: true,
+            description: true,
+            salePrice: true,
+            stock: true,
+          },
+          orderBy: { sku: 'asc' },
+        },
       },
       orderBy: { name: 'asc' },
     });
+
+    return categories.map((cat) => ({
+      ...cat,
+      productsCount: cat.products.length,
+    }));
   }
 
   // Inventario completo para ADMIN y CASHIER (incluye purchaseCost y stock 0)
   async findAllAdminInventory(categoryId?: string, search?: string) {
-    return this.prisma.product.findMany({
+    const productFilter = {
+      deletedAt: null,
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' as const } },
+              { sku: { contains: search, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
+
+    const categories = await this.prisma.category.findMany({
       where: {
         deletedAt: null,
-        ...(categoryId ? { categoryId } : {}),
-        ...(search
-          ? {
-              OR: [
-                { name: { contains: search, mode: 'insensitive' } },
-                { sku: { contains: search, mode: 'insensitive' } },
-              ],
-            }
-          : {}),
+        ...(categoryId ? { id: categoryId } : {}),
+        ...(search ? { products: { some: productFilter } } : {}),
       },
-      include: {
-        category: { select: { id: true, name: true } },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        products: {
+          where: productFilter,
+          select: {
+            id: true,
+            sku: true,
+            name: true,
+            description: true,
+            purchaseCost: true,
+            salePrice: true,
+            stock: true,
+            isActive: true,
+            updatedAt: true,
+          },
+          orderBy: [{ stock: 'asc' }, { sku: 'asc' }],
+        },
       },
-      orderBy: [{ stock: 'asc' }, { name: 'asc' }],
+      orderBy: { name: 'asc' },
     });
+
+    return categories.map((cat) => ({
+      ...cat,
+      productsCount: cat.products.length,
+    }));
   }
 
   async updateProduct(id: string, dto: UpdateProductDto) {

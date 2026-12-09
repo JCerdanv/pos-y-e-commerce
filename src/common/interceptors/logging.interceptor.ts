@@ -1,5 +1,5 @@
 // src/common/interceptors/logging.interceptor.ts
-//  (Con persistencia en audit_logs)
+// (Con persistencia en audit_logs y normalización IPv4)
 
 import {
   CallHandler,
@@ -21,7 +21,7 @@ export class LoggingInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const req = context.switchToHttp().getRequest();
     const res = context.switchToHttp().getResponse();
-    const { method, originalUrl, ip, headers } = req;
+    const { method, originalUrl, headers } = req;
     const inicio = Date.now();
 
     return next.handle().pipe(
@@ -39,7 +39,7 @@ export class LoggingInterceptor implements NestInterceptor {
                   url: originalUrl,
                   statusCode: res.statusCode,
                   durationMs: duracion,
-                  ip: ip ?? null,
+                  ip: this.normalizeIpv4(req),
                   userAgent: headers['user-agent'] ?? null,
                 },
               })
@@ -59,7 +59,7 @@ export class LoggingInterceptor implements NestInterceptor {
                 url: originalUrl,
                 statusCode: status,
                 durationMs: duracion,
-                ip: ip ?? null,
+                ip: this.normalizeIpv4(req),
                 userAgent: headers['user-agent'] ?? null,
               },
             })
@@ -67,5 +67,19 @@ export class LoggingInterceptor implements NestInterceptor {
         },
       }),
     );
+  }
+
+  private normalizeIpv4(req: any): string | null {
+    const forwarded = req.headers?.['x-forwarded-for'];
+    const rawIp =
+      (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : null) ||
+      req.ip ||
+      req.socket?.remoteAddress ||
+      null;
+
+    if (!rawIp) return null;
+    if (rawIp === '::1') return '127.0.0.1';
+    if (rawIp.startsWith('::ffff:')) return rawIp.replace('::ffff:', '');
+    return rawIp;
   }
 }
