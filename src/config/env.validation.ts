@@ -1,6 +1,7 @@
 // src/config/env.validation.ts
 
-import * as Joi from 'joi';
+//import * as Joi from 'joi';
+import Joi from 'joi';
 
 export interface EnvVars {
   NODE_ENV: 'development' | 'production' | 'test';
@@ -26,6 +27,6 @@ export const envValidationSchema = Joi.object<EnvVars>({
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('8h'),
   BCRYPT_SALT_ROUNDS: Joi.number().integer().min(8).max(15).default(10),
-  STORE_NAME: Joi.string().default('TechStore POS & E-commerce'),
+  STORE_NAME: Joi.string().default('PeruStore POS & E-commerce'),
   TAX_RATE: Joi.number().min(0).max(1).default(0.18),
 });
