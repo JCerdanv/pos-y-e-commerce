@@ -1,132 +1,128 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# 🛒 PeruStore POS & E-commerce API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API RESTful empresarial desarrollada con **NestJS**, **Prisma ORM v7** y **PostgreSQL (Supabase)** para la gestión centralizada de **Punto de Venta físico (POS)**, **Tienda en Línea (E-commerce)**, **Pedidos por Redes Sociales**, **Control de Caja** e **Inteligencia de Negocio**.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+---
 
-## Description
+## 🌐 Enlaces del Proyecto
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+* **API en Producción (Render):** `https://[URL-DE-TU-SERVICIO-EN-RENDER]about:sanitized`
+* **Documentación Interactiva (Swagger UI):** `https://[URL-DE-TU-SERVICIO-EN-RENDER]about:sanitized`
+* **Repositorio GitHub:** [https://github.com/JCerdanv/pos-y-e-commerce.git](https://github.com/JCerdanv/pos-y-e-commerce.git)
 
-## Project setup
+---
 
+## 🎯 Problema y Solución Arquitectónica
+
+Los comercios minoristas que venden simultáneamente en tienda física, web y redes sociales suelen sufrir quiebres de stock, descontrol de caja y falta de visibilidad sobre su rentabilidad real.
+
+Este backend resuelve el problema mediante una **arquitectura modular por capas** con inventario único sincronizado en tiempo real:
+
+1. **Inventario Omnicanal Transaccional:** Tanto las ventas en mostrador (`POST /api/pos/sales`), el *checkout* web (`POST /api/ecommerce/checkout`) como los pedidos de redes sociales (`POST /api/orders/social-media`) operan bajo transacciones atómicas (`prisma.$transaction`), garantizando consistencia de stock y evitando sobreventas.
+2. **Seguridad y Control de Acceso (RBAC):** Autenticación unificada mediante **correo electrónico (`ecorreo`) o número de celular**, protegida con **Passport (Local + JWT)** y guardias por rol (`ADMIN`, `CASHIER`, `CUSTOMER`).
+3. **Protección de Información Sensible:** La vitrina pública oculta productos agotados y excluye estrictamente el costo de adquisición (`purchaseCost`), reservándolo para cálculos internos de utilidad neta.
+4. **Trazabilidad y Auditoría Inmutable:** Implementación de borrado lógico (`deletedAt`, `deletedBy`), registro permanente de contactos frecuentes de mostrador (`customer_contacts`) y bitácora de auditoría HTTP (`audit_logs`) con normalización IPv4.
+5. **Reportes Gerenciales Exportables a Excel:** Generación dinámica de archivos CSV con codificación **UTF-8 BOM** y separador `;` listos para abrirse directamente en Microsoft Excel en español.
+
+---
+
+## 🏗️ Stack Tecnológico
+
+* **Framework:** NestJS v12 (TypeScript / ES Modules)
+* **ORM & Base de Datos:** Prisma ORM v7 (`@prisma/adapter-pg`) + PostgreSQL (Supabase)
+* **Autenticación & Seguridad:** Passport JWT, Passport Local, `bcryptjs`
+* **Validación & Configuración:** `class-validator`, `class-transformer`, `Joi` (*Fail-Fast* en variables de entorno)
+* **Documentación:** Swagger / OpenAPI 3.0 con indicador visual de sesión JWT y expiración automática
+
+---
+
+## 🗄️ Modelo de Datos (14 Tablas Normalizadas)
+
+El esquema relacional (`prisma/schema.prisma`) está organizado en 5 dominios:
+
+1. **Identidad, Seguridad y Contactos:** `users`, `customer_contacts`, `password_reset_tokens`, `customer_addresses`
+2. **Catálogo e Inventario:** `categories`, `products`
+3. **Punto de Venta y Arqueo:** `cash_registers`, `pos_sales`, `pos_sale_items`
+4. **E-commerce y Logística:** `carts`, `cart_items`, `orders`, `order_items`
+5. **Auditoría del Sistema:** `audit_logs` *(tabla inmutable preservada ante reinicios de datos)*
+
+---
+
+## 🔑 Credenciales de Prueba (Datos Iniciales - `seed.ts`)
+
+El script de inicialización carga 3 perfiles operativos, 4 categorías (`AUD`, `PER`, `ACC`, `GAM`), 20 productos con distintos niveles de stock (saludable, crítico y agotado) y operaciones de ejemplo:
+
+| Rol | Correo (`identifier`) | Celular (`identifier`) | Contraseña | Permisos Principales |
+| :--- | :--- | :--- | :--- | :--- |
+| **ADMIN** (Propietario) | `admin@tienda.com` | `+51999111222` | `Pass123!` | Gestión total, costos, KPIs, auditoría y reportes CSV |
+| **CASHIER** (Cajero) | `cajero@tienda.com` | `+51999333444` | `Pass456!` | Apertura/cierre de caja, ventas POS, pedidos redes y logística |
+| **CUSTOMER** (Cliente) | `cliente@correo.com` | `+51999555666` | `Pass789!` | Carrito de compras, direcciones de entrega y checkout web |
+
+---
+
+## 🚀 Instalación y Ejecución Local
+
+### 1. Clonar e instalar dependencias
 ```bash
-$ pnpm install
+git clone https://github.com
+cd pos-y-e-commerce
+pnpm install
 ```
 
-## Compile and run the project
+### 2. Configurar variables de entorno
+Crea un archivo `.env` en la raíz del proyecto basado en las siguientes variables (validadas al arranque mediante `Joi`):
 
-```bash
-# development
-$ pnpm run start
+```env
+NODE_ENV=development
+PORT=3000
+API_PREFIX=api
+CORS_ORIGIN=http://localhost:3000,http://localhost:5173
 
-# watch mode
-$ pnpm run start:dev
+DATABASE_URL="postgresql://usuario:password@host:5432/postgres"
 
-# production mode
-$ pnpm run start:prod
+JWT_SECRET="clave_secreta_de_al_menos_32_caracteres_para_firmar_tokens"
+JWT_EXPIRES_IN=8h
+BCRYPT_SALT_ROUNDS=10
+
+STORE_NAME="PeruStore POS & E-commerce"
+TAX_RATE=0.18
 ```
 
-## Run tests
-
+### 3. Generar cliente Prisma, migrar y poblar datos
 ```bash
-# unit tests
-$ pnpm run test
-
-# e2e tests
-$ pnpm run test:e2e
-
-# test coverage
-$ pnpm run test:cov
+pnpm prisma generate
+node --env-file=.env ./node_modules/prisma/build/index.js migrate dev --name init
+pnpm tsx --env-file=.env prisma/seed.ts
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
+### 4. Iniciar servidor en desarrollo
 ```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+pnpm start:dev
 ```
+Accede a Swagger UI en: **`http://localhost:3000/api/docs`**
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+---
 
-## Observability
+## 📡 Principales Endpoints de la API
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+| Módulo | Método | Ruta | Acceso | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| **Auth** | `POST` | `/api/auth/login` | Público | Inicio de sesión con correo o celular |
+| **Users** | `POST` | `/api/users/register` | Público | Registro de cliente y vinculación con historial POS |
+| **Catalog** | `GET` | `/api/catalog/products` | Público | Vitrina agrupada por categoría (sin costos ni agotados) |
+| **Catalog** | `GET` | `/api/catalog/inventory` | `ADMIN`, `CASHIER` | Inventario completo con costos y stock crítico |
+| **POS** | `POST` | `/api/pos/registers/open` | `ADMIN`, `CASHIER` | Apertura de turno de caja |
+| **POS** | `POST` | `/api/pos/sales` | `ADMIN`, `CASHIER` | Venta en mostrador con deducción atómica de stock |
+| **POS** | `POST` | `/api/pos/registers/:id/close` | `ADMIN`, `CASHIER` | Cierre de caja y arqueo (efectivo esperado vs contado) |
+| **E-commerce** | `POST` | `/api/ecommerce/cart/items` | Autenticado | Agregar productos al carrito validando stock |
+| **E-commerce** | `POST` | `/api/ecommerce/checkout` | Autenticado | Confirmar pedido web (excluye costo de delivery) |
+| **Orders** | `POST` | `/api/orders/social-media` | `ADMIN`, `CASHIER` | Registrar pedido manual desde WhatsApp / Facebook |
+| **Orders** | `PATCH` | `/api/orders/:id/status` | `ADMIN`, `CASHIER` | Flujo logístico (repone stock si pasa a `CANCELLED`) |
+| **Dashboard** | `GET` | `/api/dashboard/summary` | `ADMIN` | KPIs financieros, utilidad neta y alertas de inventario |
+| **Dashboard** | `GET` | `/api/dashboard/export/*-csv` | `ADMIN` | Descarga en Excel (Ventas, Inventario, Resumen y Auditoría) |
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+---
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+## 👨‍💻 Autor
 
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ pnpm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Desarrollado por **JCerdanv** — Proyecto Final Backend (NestJS + Prisma v7 + PostgreSQL).
