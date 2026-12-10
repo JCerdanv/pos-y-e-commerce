@@ -6,8 +6,8 @@ API RESTful empresarial desarrollada con **NestJS**, **Prisma ORM v7** y **Postg
 
 ## 🌐 Enlaces del Proyecto
 
-* **API en Producción (Render):** `https://[URL-DE-TU-SERVICIO-EN-RENDER]about:sanitized`
-* **Documentación Interactiva (Swagger UI):** `https://[URL-DE-TU-SERVICIO-EN-RENDER]about:sanitized`
+* **API en Producción (Render):** `https://pos-e-commerce-d6t5.onrender.com/api`
+* **Documentación Interactiva (Swagger UI):** `https://pos-e-commerce-d6t5.onrender.com/api/docs`
 * **Repositorio GitHub:** [https://github.com/JCerdanv/pos-y-e-commerce.git](https://github.com/JCerdanv/pos-y-e-commerce.git)
 
 ---
