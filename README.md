@@ -54,9 +54,9 @@ El script de inicialización carga 3 perfiles operativos, 4 categorías (`AUD`, 
 
 | Rol | Correo (`identifier`) | Celular (`identifier`) | Contraseña | Permisos Principales |
 | :--- | :--- | :--- | :--- | :--- |
-| **ADMIN** (Propietario) | `admin@tienda.com` | `+51999111222` | `Pass123!` | Gestión total, costos, KPIs, auditoría y reportes CSV |
-| **CASHIER** (Cajero) | `cajero@tienda.com` | `+51999333444` | `Pass456!` | Apertura/cierre de caja, ventas POS, pedidos redes y logística |
-| **CUSTOMER** (Cliente) | `cliente@correo.com` | `+51999555666` | `Pass789!` | Carrito de compras, direcciones de entrega y checkout web |
+| **ADMIN** (Propietario) | `admin@tienda.com` | `+51999111222` | `********` | Gestión total, costos, KPIs, auditoría y reportes CSV |
+| **CASHIER** (Cajero) | `cajero@tienda.com` | `+51999333444` | `********` | Apertura/cierre de caja, ventas POS, pedidos redes y logística |
+| **CUSTOMER** (Cliente) | `cliente@correo.com` | `+51999555666` | `********` | Carrito de compras, direcciones de entrega y checkout web |
 
 ---
 

@@ -18,10 +18,13 @@ import { AddCartItemDto } from './dto/add-cart-item.dto.js';
 import { CheckoutDto } from './dto/checkout.dto.js';
 import { UpdateCartItemDto } from './dto/update-cart-item.dto.js';
 import { EcommerceService } from './ecommerce.service.js';
+import { Roles } from '../common/decorators/roles.decorator.js';
+import { RolesGuard } from '../common/guards/roles.guard.js';
+import { Role } from '../../generated/prisma/client.js';
 
 @ApiTags('E-commerce (Carrito y Checkout)')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('ecommerce')
 export class EcommerceController {
   constructor(private readonly ecommerceService: EcommerceService) {}
@@ -30,6 +33,15 @@ export class EcommerceController {
   @ApiOperation({ summary: 'Ver carrito de compras actual del usuario autenticado' })
   getMyCart(@CurrentUser() user: any) {
     return this.ecommerceService.getMyCart(user.id);
+  }
+
+  @Get('carts/active')
+  @Roles(Role.ADMIN)
+  @ApiOperation({
+    summary: '(Solo ADMIN) Listar carritos activos o en proceso de compra',
+  })
+  findAllActiveCarts() {
+    return this.ecommerceService.findAllActiveCarts();
   }
 
   @Post('cart/items')

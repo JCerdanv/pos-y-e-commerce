@@ -15,6 +15,67 @@ import { UpdateCartItemDto } from './dto/update-cart-item.dto.js';
 export class EcommerceService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // review: Lista todos los carritos activos con ítems en proceso para supervisión del ADMIN
+  async findAllActiveCarts() {
+    const carts = await this.prisma.cart.findMany({
+      where: {
+        deletedAt: null,
+        items: {
+          some: { deletedAt: null },
+        },
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            ecorreo: true,
+            fullName: true,
+            phone: true,
+          },
+        },
+        items: {
+          where: { deletedAt: null },
+          include: {
+            product: {
+              select: {
+                id: true,
+                sku: true,
+                name: true,
+                salePrice: true,
+                stock: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    return carts.map((cart) => {
+      const estimatedTotal = cart.items.reduce(
+        (acc, item) => acc + Number(item.product.salePrice) * item.quantity,
+        0,
+      );
+
+      return {
+        cartId: cart.id,
+        customer: cart.user,
+        itemsCount: cart.items.reduce((acc, item) => acc + item.quantity, 0),
+        estimatedTotal,
+        lastActivityAt: cart.updatedAt,
+        items: cart.items.map((item) => ({
+          id: item.id,
+          productId: item.productId,
+          sku: item.product.sku,
+          name: item.product.name,
+          quantity: item.quantity,
+          unitPrice: Number(item.product.salePrice),
+          subtotal: Number(item.product.salePrice) * item.quantity,
+        })),
+      };
+    });
+  }
+
   // Obtener carrito activo del cliente con cálculo de subtotales
   async getMyCart(userId: string) {
     const cart = await this.prisma.cart.upsert({
