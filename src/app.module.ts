@@ -17,6 +17,7 @@ import { OrdersModule } from './orders/orders.module.js';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor.js';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 
 @Module({
   imports: [
@@ -30,7 +31,8 @@ import { DashboardModule } from './dashboard/dashboard.module.js';
     CatalogModule, 
     PosModule, 
     EcommerceModule, 
-    OrdersModule, DashboardModule
+    OrdersModule, DashboardModule,
+    PaymentsModule, 
   ],
   controllers: [ AppController ],
   //providers: [ AppService, EcommerceService],

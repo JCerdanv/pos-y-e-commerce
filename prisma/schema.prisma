@@ -56,6 +56,12 @@ enum OrderSource {
   SOCIAL_MEDIA
 }
 
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
 // ==========================================
 // 1. USUARIOS, IDENTIDAD PERMANENTE Y SEGURIDAD
 // ==========================================
@@ -293,6 +299,7 @@ model Order {
   customer User?            @relation(fields: [customerId], references: [id], onDelete: Restrict)
   address  CustomerAddress? @relation(fields: [addressId], references: [id], onDelete: Restrict)
   items    OrderItem[]
+  transactions PaymentTransaction[] // CORRECCIÓN: Relación con transacciones de pago
 
   @@index([deletedAt])
   @@map("orders")
@@ -330,4 +337,25 @@ model AuditLog {
   createdAt  DateTime @default(now()) @map("created_at")
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
   @@map("audit_logs")
+}
+
+// REVISIÓN: Nueva tabla para registrar cada intento y webhook de MockPay
+model PaymentTransaction {
+  id            String        @id @default(uuid())
+  orderId       String        @map("order_id")
+  externalId    String        @unique @map("external_id") // ID que devuelve MockPay (id_transaccion / id)
+  provider      String        @default("MOCKPAY")
+  amount        Decimal       @db.Decimal(10, 2)
+  currency      String        @default("PEN")
+  status        PaymentStatus @default(PENDING)
+  checkoutUrl   String?       @map("checkout_url")
+  failureReason String?       @map("failure_reason")
+  rawPayload    Json?         @map("raw_payload") // Auditoría completa del JSON del webhook
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@map("payment_transactions")
 }
