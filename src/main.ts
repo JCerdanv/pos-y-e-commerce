@@ -94,12 +94,8 @@ async function bootstrap() {
 
               const loginDate = payload.iat
                 ? new Date(payload.iat * 1000).toLocaleString('es-PE', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit', second: '2-digit',
                   })
                 : '';
 
@@ -133,13 +129,37 @@ async function bootstrap() {
     });
   `;
 
-  SwaggerModule.setup(`${apiPrefix}/docs`, app, document, {
+SwaggerModule.setup(`${apiPrefix}/docs`, app, document, {
     swaggerOptions: {
       persistAuthorization: true,
+      responseInterceptor: (res: any) => {
+        if (
+          res.url?.includes('/auth/login') &&
+          (res.status === 200 || res.status === 201)
+        ) {
+          const token = res.obj?.data?.access_token ?? res.obj?.access_token;
+          if (token) {
+            if ((window as any).ui) {
+              (window as any).ui.preauthorizeApiKey('bearer', token);
+            }
+            localStorage.setItem(
+              'authorized',
+              JSON.stringify({
+                bearer: {
+                  name: 'bearer',
+                  schema: { type: 'http', scheme: 'bearer' },
+                  value: token,
+                },
+              }),
+            );
+          }
+        }
+        return res;
+      },
     },
     customJsStr,
   });
-
+  
   await app.listen(port);
   logger.log(`🚀 ${storeName} corriendo en: http://localhost:${port}/${apiPrefix}`);
   logger.log(`📚 Documentación Swagger en: http://localhost:${port}/${apiPrefix}/docs`);
