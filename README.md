@@ -1,125 +1,115 @@
-# 🛒 PeruStore POS & E-commerce API
+# PeruStore POS & E-Commerce API
 
-API RESTful empresarial desarrollada con **NestJS**, **Prisma ORM v7** y **PostgreSQL (Supabase)** para la gestión centralizada de **Punto de Venta físico (POS)**, **Tienda en Línea (E-commerce)**, **Pedidos por Redes Sociales**, **Control de Caja** e **Inteligencia de Negocio**.
+Backend híbrido desarrollado con **NestJS**, **Prisma ORM v7** y **PostgreSQL (Supabase)** para gestionar de forma centralizada las operaciones de un **Punto de Venta físico (POS)** y una **Tienda en Línea (E-Commerce)**, con integración Server-to-Server (S2S) hacia **MockPay Sandbox** y confirmación asíncrona mediante **Webhooks**.
 
----
-
-## 🌐 Enlaces del Proyecto
-
+* **Repositorio:** `https://github.com/JCerdanv/pos-y-e-commerce`
 * **API en Producción (Render):** `https://pos-e-commerce-d6t5.onrender.com/api`
 * **Documentación Interactiva (Swagger UI):** `https://pos-e-commerce-d6t5.onrender.com/api/docs`
-* **Repositorio GitHub:** [https://github.com/JCerdanv/pos-y-e-commerce.git](https://github.com/JCerdanv/pos-y-e-commerce.git)
 
 ---
 
-## 🎯 Problema y Solución Arquitectónica
+## 1. Stack Tecnológico
 
-Los comercios minoristas que venden simultáneamente en tienda física, web y redes sociales suelen sufrir quiebres de stock, descontrol de caja y falta de visibilidad sobre su rentabilidad real.
-
-Este backend resuelve el problema mediante una **arquitectura modular por capas** con inventario único sincronizado en tiempo real:
-
-1. **Inventario Omnicanal Transaccional:** Tanto las ventas en mostrador (`POST /api/pos/sales`), el *checkout* web (`POST /api/ecommerce/checkout`) como los pedidos de redes sociales (`POST /api/orders/social-media`) operan bajo transacciones atómicas (`prisma.$transaction`), garantizando consistencia de stock y evitando sobreventas.
-2. **Seguridad y Control de Acceso (RBAC):** Autenticación unificada mediante **correo electrónico (`ecorreo`) o número de celular**, protegida con **Passport (Local + JWT)** y guardias por rol (`ADMIN`, `CASHIER`, `CUSTOMER`).
-3. **Protección de Información Sensible:** La vitrina pública oculta productos agotados y excluye estrictamente el costo de adquisición (`purchaseCost`), reservándolo para cálculos internos de utilidad neta.
-4. **Trazabilidad y Auditoría Inmutable:** Implementación de borrado lógico (`deletedAt`, `deletedBy`), registro permanente de contactos frecuentes de mostrador (`customer_contacts`) y bitácora de auditoría HTTP (`audit_logs`) con normalización IPv4.
-5. **Reportes Gerenciales Exportables a Excel:** Generación dinámica de archivos CSV con codificación **UTF-8 BOM** y separador `;` listos para abrirse directamente en Microsoft Excel en español.
+* **Framework:** NestJS (Node.js + TypeScript)
+* **Base de Datos y ORM:** PostgreSQL (Supabase) + Prisma v7 (`@prisma/adapter-pg`)
+* **Autenticación y Seguridad:** JWT (`@nestjs/jwt`, Passport), `bcryptjs`, RBAC (`RolesGuard` con roles `ADMIN`, `CASHIER`, `CUSTOMER`), `ValidationPipe` estricto y `Joi` para validación de variables de entorno.
+* **Pasarela de Pagos:** MockPay Sandbox (Checkout Alojado + Webhooks asíncronos S2S).
+* **Documentación:** Swagger UI (`@nestjs/swagger`) personalizado con auto-autorización JWT, selector rápido de sesiones aisladas por usuario, filtro dinámico por rol y seguimiento de carritos/órdenes pendientes.
 
 ---
 
-## 🏗️ Stack Tecnológico
+## 2. Arquitectura y Módulos del Sistema
 
-* **Framework:** NestJS v12 (TypeScript / ES Modules)
-* **ORM & Base de Datos:** Prisma ORM v7 (`@prisma/adapter-pg`) + PostgreSQL (Supabase)
-* **Autenticación & Seguridad:** Passport JWT, Passport Local, `bcryptjs`
-* **Validación & Configuración:** `class-validator`, `class-transformer`, `Joi` (*Fail-Fast* en variables de entorno)
-* **Documentación:** Swagger / OpenAPI 3.0 con indicador visual de sesión JWT y expiración automática
+El modelo relacional consta de **14 tablas** y **7 enums** organizados en cinco dominios funcionales:
 
----
-
-## 🗄️ Modelo de Datos (14 Tablas Normalizadas)
-
-El esquema relacional (`prisma/schema.prisma`) está organizado en 5 dominios:
-
-1. **Identidad, Seguridad y Contactos:** `users`, `customer_contacts`, `password_reset_tokens`, `customer_addresses`
-2. **Catálogo e Inventario:** `categories`, `products`
-3. **Punto de Venta y Arqueo:** `cash_registers`, `pos_sales`, `pos_sale_items`
-4. **E-commerce y Logística:** `carts`, `cart_items`, `orders`, `order_items`
-5. **Auditoría del Sistema:** `audit_logs` *(tabla inmutable preservada ante reinicios de datos)*
-
----
-
-## 🔑 Credenciales de Prueba (Datos Iniciales - `seed.ts`)
-
-El script de inicialización carga 3 perfiles operativos, 4 categorías (`AUD`, `PER`, `ACC`, `GAM`), 20 productos con distintos niveles de stock (saludable, crítico y agotado) y operaciones de ejemplo:
-
-| Rol | Correo (`identifier`) | Celular (`identifier`) | Contraseña | Permisos Principales |
-| :--- | :--- | :--- | :--- | :--- |
-| **ADMIN** (Propietario) | `admin@tienda.com` | `+51999111222` | `********` | Gestión total, costos, KPIs, auditoría y reportes CSV |
-| **CASHIER** (Cajero) | `cajero@tienda.com` | `+51999333444` | `********` | Apertura/cierre de caja, ventas POS, pedidos redes y logística |
-| **CUSTOMER** (Cliente) | `cliente@correo.com` | `+51999555666` | `********` | Carrito de compras, direcciones de entrega y checkout web |
+1. **Identidad, Usuarios y Seguridad (`AuthModule`, `UsersModule`):**
+   * Registro público exclusivo para clientes (`POST /api/users/register`) y creación controlada de personal (`ADMIN`, `CASHIER`) solo por administradores.
+   * Edición segura de perfil propio (`PATCH /api/users/me`) sin posibilidad de escalar privilegios (`role` e `isActive` bloqueados).
+   * Gestión de direcciones de entrega (`CustomerAddress`) y contactos permanentes (`CustomerContact`) para clientes frecuentes de mostrador.
+   * Recuperación de contraseña mediante tokens temporales (`PasswordResetToken`).
+2. **Catálogo e Inventario Centralizado (`CatalogModule`):**
+   * Gestión de categorías (`AUD`, `PER`, `ACC`, `GAM`) y productos con control de stock en tiempo real compartidos entre POS y E-Commerce.
+3. **Punto de Venta Físico y Caja (`PosModule`):**
+   * Apertura y cierre de turnos de caja (`CashRegister`) con arqueo de efectivo (`initialAmount`, `expectedAmount`, `actualAmount`).
+   * Registro de ventas presenciales (`PosSale`) con descuento atómico de inventario y emisión de comprobantes (`BOL-XXXX`).
+4. **Carrito, E-Commerce y Logística (`EcommerceModule`, `OrdersModule`):**
+   * Carrito persistente por usuario (`Cart` / `CartItem`) con validación de disponibilidad.
+   * Supervisión administrativa de carritos activos o en proceso (`GET /api/ecommerce/carts/active` exclusivo para `ADMIN`).
+   * Generación de órdenes web (`OrderSource.WEB`) y pedidos de redes sociales (`OrderSource.SOCIAL_MEDIA`) con seguimiento de estados (`PENDING`, `PAID`, `ON_THE_WAY`, `DELIVERED`, `CANCELLED`).
+5. **Pasarela de Pagos y Auditoría (`PaymentsModule`, `DashboardModule`):**
+   * Creación de intenciones de pago (`POST /api/payments/create-intent/:orderId`) con **reutilización automática de `checkoutUrl`** si ya existe una transacción `PENDING` para evitar cobros duplicados.
+   * Receptor público de notificaciones asíncronas (`POST /api/payments/webhook`) con idempotencia, actualización de orden a `PAID` y descuento transaccional de stock.
+   * Auditoría completa de peticiones HTTP (`AuditLog`) y reportes ejecutivos en `DashboardModule`.
 
 ---
 
-## 🚀 Instalación y Ejecución Local
+## 3. Credenciales de Prueba (Seed)
 
-### 1. Clonar e instalar dependencias
-```bash
-git clone https://github.com
-cd pos-y-e-commerce
-pnpm install
-```
+Al ejecutar el seed (`pnpm prisma db seed`), se precargan tres cuentas listas para probar cada nivel de acceso:
 
-### 2. Configurar variables de entorno
-Crea un archivo `.env` en la raíz del proyecto basado en las siguientes variables (validadas al arranque mediante `Joi`):
+| Rol | Correo (`identifier`) | Contraseña | Permisos Principales |
+| :--- | :--- | :--- | :--- |
+| **ADMIN** | `admin@tienda.com` | `Pass000!` | Control total: usuarios, personal, catálogo, costos, carritos activos, órdenes y dashboard. |
+| **CASHIER** | `cajero@tienda.com` | `Pass111!` | Apertura/cierre de caja, ventas en POS, despacho de órdenes y pedidos por redes sociales. |
+| **CUSTOMER** | `cliente@correo.com` | `Pass222!` | Vitrina pública, carrito, direcciones, checkout web, historial propio y pagos online. |
+
+---
+
+## 4. Variables de Entorno
+
+Crea un archivo `.env` en la raíz del proyecto basado en la siguiente estructura:
 
 ```env
-NODE_ENV=development
+# Servidor
 PORT=3000
+NODE_ENV=development
 API_PREFIX=api
-CORS_ORIGIN=http://localhost:3000,http://localhost:5173
 
-DATABASE_URL="postgresql://usuario:password@host:5432/postgres"
+# Base de Datos PostgreSQL (Supabase)
+DATABASE_URL="postgresql://USUARIO:PASSWORD@HOST:5432/postgres?schema=public"
 
-JWT_SECRET="clave_secreta_de_al_menos_32_caracteres_para_firmar_tokens"
-JWT_EXPIRES_IN=8h
+# Seguridad JWT y Hashing
+JWT_SECRET="tu_clave_secreta_jwt"
+JWT_EXPIRES_IN="8h"
 BCRYPT_SALT_ROUNDS=10
 
-STORE_NAME="PeruStore POS & E-commerce"
-TAX_RATE=0.18
+# Integración Pasarela MockPay Sandbox
+MOCKPAY_API_URL="https://api-mock-payment.funvaltech.cloud/api/v1"
+MOCKPAY_SECRET_KEY="sk_sandbox_tu_llave_privada"
 ```
-
-### 3. Generar cliente Prisma, migrar y poblar datos
-```bash
-pnpm prisma generate
-node --env-file=.env ./node_modules/prisma/build/index.js migrate dev --name init
-pnpm tsx --env-file=.env prisma/seed.ts
-```
-
-### 4. Iniciar servidor en desarrollo
-```bash
-pnpm start:dev
-```
-Accede a Swagger UI en: **`http://localhost:3000/api/docs`**
 
 ---
 
-## 📡 Principales Endpoints de la API
+## 5. Instalación y Ejecución Local
 
-| Módulo | Método | Ruta | Acceso | Descripción |
-| :--- | :--- | :--- | :--- | :--- |
-| **Auth** | `POST` | `/api/auth/login` | Público | Inicio de sesión con correo o celular |
-| **Users** | `POST` | `/api/users/register` | Público | Registro de cliente y vinculación con historial POS |
-| **Catalog** | `GET` | `/api/catalog/products` | Público | Vitrina agrupada por categoría (sin costos ni agotados) |
-| **Catalog** | `GET` | `/api/catalog/inventory` | `ADMIN`, `CASHIER` | Inventario completo con costos y stock crítico |
-| **POS** | `POST` | `/api/pos/registers/open` | `ADMIN`, `CASHIER` | Apertura de turno de caja |
-| **POS** | `POST` | `/api/pos/sales` | `ADMIN`, `CASHIER` | Venta en mostrador con deducción atómica de stock |
-| **POS** | `POST` | `/api/pos/registers/:id/close` | `ADMIN`, `CASHIER` | Cierre de caja y arqueo (efectivo esperado vs contado) |
-| **E-commerce** | `POST` | `/api/ecommerce/cart/items` | Autenticado | Agregar productos al carrito validando stock |
-| **E-commerce** | `POST` | `/api/ecommerce/checkout` | Autenticado | Confirmar pedido web (excluye costo de delivery) |
-| **Orders** | `POST` | `/api/orders/social-media` | `ADMIN`, `CASHIER` | Registrar pedido manual desde WhatsApp / Facebook |
-| **Orders** | `PATCH` | `/api/orders/:id/status` | `ADMIN`, `CASHIER` | Flujo logístico (repone stock si pasa a `CANCELLED`) |
-| **Dashboard** | `GET` | `/api/dashboard/summary` | `ADMIN` | KPIs financieros, utilidad neta y alertas de inventario |
-| **Dashboard** | `GET` | `/api/dashboard/export/*-csv` | `ADMIN` | Descarga en Excel (Ventas, Inventario, Resumen y Auditoría) |
+```bash
+# 1. Instalar dependencias
+pnpm install
+
+# 2. Ejecutar migraciones y generar cliente Prisma v7
+pnpm prisma migrate deploy
+pnpm prisma generate
+
+# 3. Poblar datos iniciales (opcional)
+pnpm tsx --env-file=.env prisma/seed.ts
+
+# 4. Compilar y ejecutar en modo desarrollo
+pnpm build
+pnpm start:dev
+```
+
+Una vez iniciado, accede a la documentación interactiva en `http://localhost:3000/api/docs`.
+
+---
+
+## 6. Flujo de Integración y Pruebas con MockPay Sandbox
+
+1. **Crear Orden (`POST /api/ecommerce/checkout`):** El cliente confirma su carrito y genera una orden en estado `PENDING`.
+2. **Generar Intención de Pago (`POST /api/payments/create-intent/:orderId`):** El backend solicita el link a MockPay enviando el `order_id` en `metadata` y guarda la transacción en `payment_transactions`. Si ya existe un intento `PENDING`, devuelve el mismo `checkoutUrl` (`reused: true`).
+3. **Procesar Pago en Checkout Alojado:** El cliente abre el `checkoutUrl` en su navegador e ingresa una tarjeta de prueba:
+   * **Pago Exitoso:** `4242 4242 4242 4242` (cualquier fecha futura y CVV).
+   * **Fondos Insuficientes:** `4000 0000 0000 0002`.
+4. **Confirmación Asíncrona (`POST /api/payments/webhook`):** Tras 2 segundos de latencia simulada, MockPay notifica al servidor. Si el estado es `SUCCEEDED`, Prisma ejecuta una transacción atómica que marca el pago como `SUCCEEDED`, actualiza la orden a `PAID` y descuenta el stock de los productos.
 
 ---
 
