@@ -6,8 +6,6 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../generated/prisma/client.js';
 import type { EnvVars } from '../config/env.validation.js';
 
-
-
 @Injectable()
 export class PrismaService
   extends PrismaClient

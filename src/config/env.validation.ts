@@ -1,6 +1,5 @@
 // src/config/env.validation.ts
 
-//import * as Joi from 'joi';
 import Joi from 'joi';
 
 export interface EnvVars {
@@ -14,6 +13,8 @@ export interface EnvVars {
   BCRYPT_SALT_ROUNDS: number;
   STORE_NAME: string;
   TAX_RATE: number;
+  MOCKPAY_API_URL: string;
+  MOCKPAY_SECRET_KEY: string;
 }
 
 export const envValidationSchema = Joi.object<EnvVars>({
@@ -29,4 +30,8 @@ export const envValidationSchema = Joi.object<EnvVars>({
   BCRYPT_SALT_ROUNDS: Joi.number().integer().min(8).max(15).default(10),
   STORE_NAME: Joi.string().default('PeruStore POS & E-commerce'),
   TAX_RATE: Joi.number().min(0).max(1).default(0.18),
+  MOCKPAY_API_URL: Joi.string()
+    .uri()
+    .default('https://api-mock-payment.funvaltech.cloud/api/v1'),
+  MOCKPAY_SECRET_KEY: Joi.string().required(),
 });
