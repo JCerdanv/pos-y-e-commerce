@@ -7,6 +7,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 import { PrismaExceptionFilter } from './common/filters/prisma-exception.filter.js';
 import type { EnvVars } from './config/env.validation.js';
+import { swaggerCustomJsStr } from './config/swagger-custom.js'
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -54,90 +55,12 @@ async function bootstrap() {
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
-
-  const customJsStr = `
-    window.addEventListener('load', function() {
-      const badge = document.createElement('div');
-      badge.id = 'jwt-session-badge';
-      badge.style.cssText = 'position:fixed;top:12px;right:20px;z-index:9999;padding:6px 14px;border-radius:20px;font-family:sans-serif;font-size:12px;font-weight:bold;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;box-shadow:0 2px 8px rgba(0,0,0,0.25);transition:all 0.3s ease;';
-      badge.innerText = '🔒 Sin sesión activa';
-      document.body.appendChild(badge);
-
-      let isExpiring = false;
-
-      setInterval(() => {
-        try {
-          if (isExpiring) return;
-
-          const authData = localStorage.getItem('authorized');
-          if (authData) {
-            const parsed = JSON.parse(authData);
-            const token = parsed?.bearer?.value;
-            if (token) {
-              const payload = JSON.parse(atob(token.split('.')[1]));
-              const nowSec = Math.floor(Date.now() / 1000);
-              const remaining = payload.exp ? payload.exp - nowSec : null;
-
-              // 1. Si el tiempo se agotó: esperar 2 segundos antes de mostrar el aviso y recargar
-              if (remaining !== null && remaining <= 0) {
-                isExpiring = true;
-                setTimeout(() => {
-                  localStorage.removeItem('authorized');
-                  badge.style.background = '#b91c1c';
-                  badge.style.color = '#ffffff';
-                  badge.style.border = '1px solid #991b1b';
-                  badge.innerText = '⛔ Sesión expirada - Cerrando...';
-                  setTimeout(() => window.location.reload(), 1200);
-                }, 2000);
-                return;
-              }
-
-              const loginDate = payload.iat
-                ? new Date(payload.iat * 1000).toLocaleString('es-PE', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  })
-                : '';
-
-              // 2. Últimos 3 minutos (180 segundos): alerta ámbar con cuenta regresiva
-              if (remaining !== null && remaining <= 180) {
-                const mins = String(Math.floor(remaining / 60)).padStart(2, '0');
-                const secs = String(remaining % 60).padStart(2, '0');
-                badge.style.background = '#d97706';
-                badge.style.color = '#ffffff';
-                badge.style.border = '1px solid #b45309';
-                badge.innerText = '⏳ ' + (payload.ecorreo || 'Sesión') + ' (' + (payload.role || '') + ') • Expira en ' + mins + ':' + secs;
-                return;
-              }
-
-              // 3. Sesión vigente normal (verde)
-              badge.style.background = '#15803d';
-              badge.style.color = '#ffffff';
-              badge.style.border = '1px solid #166534';
-              badge.innerText = '🟢 ' + (payload.ecorreo || 'Autenticado') + ' (' + (payload.role || '') + ')' + (loginDate ? ' • ' + loginDate : '');
-              return;
-            }
-          }
-
-          // 4. Sin sesión activa (fondo blanco y texto negro)
-          badge.style.background = '#ffffff';
-          badge.style.color = '#0f172a';
-          badge.style.border = '1px solid #cbd5e1';
-          badge.innerText = '🔒 Sin sesión activa';
-        } catch (e) {}
-      }, 1000);
-    });
-  `;
-
+  
   SwaggerModule.setup(`${apiPrefix}/docs`, app, document, {
     swaggerOptions: {
-      persistAuthorization: true,
+    persistAuthorization: true,
     },
-    customJsStr,
+    customJsStr: swaggerCustomJsStr,
   });
 
   await app.listen(port);

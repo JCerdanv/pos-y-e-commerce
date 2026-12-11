@@ -5,16 +5,18 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
-import   { ConfigService } from '@nestjs/config';
-import   { hash } from 'bcryptjs';
-import   { ContactStatus, Role } from '../../generated/prisma/client.js';
+import    { ConfigService } from '@nestjs/config';
+import    { hash } from 'bcryptjs';
+import    { ContactStatus, Role } from '../../generated/prisma/client.js';
 import type { EnvVars } from '../config/env.validation.js';
-import   { PrismaService } from '../prisma/prisma.service.js';
-import   { CreateAddressDto } from './dto/create-address.dto.js';
-import   { CreateStaffDto } from './dto/create-staff.dto.js';                                      
-import   { RegisterCustomerDto } from './dto/register-customer.dto.js';
-import   { UpsertContactDto } from './dto/upsert-contact.dto.js';
+import    { PrismaService } from '../prisma/prisma.service.js';
+import    { CreateAddressDto } from './dto/create-address.dto.js';
+import    { CreateStaffDto } from './dto/create-staff.dto.js';                                      
+import    { RegisterCustomerDto } from './dto/register-customer.dto.js';
+import    { UpsertContactDto } from './dto/upsert-contact.dto.js';
+import    { UpdateProfileDto } from './dto/update-profile.dto.js';
 
 @Injectable()
 export class UsersService {
@@ -22,6 +24,49 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService<EnvVars, true>,
   ) {}
+
+  // 0. actualizar perfil sin cambiar ROL actuales
+  async updateOwnProfile(userId: string, dto: UpdateProfileDto) {
+    if (!userId) {
+      throw new UnauthorizedException('Sesión no válida o token ausente');
+    }
+
+    const dataToUpdate: {
+      fullName?: string;
+      phone?: string;
+      password?: string;
+    } = {};
+
+    if (dto.fullName !== undefined) dataToUpdate.fullName = dto.fullName.trim();
+    if (dto.phone !== undefined) {
+      const phoneNorm = dto.phone.trim();
+      const phoneInUse = await this.prisma.user.findFirst({
+        where: { phone: phoneNorm, id: { not: userId }, deletedAt: null },
+      });
+      if (phoneInUse) {
+        throw new ConflictException('El número de celular ya está asociado a otra cuenta');
+      }
+      dataToUpdate.phone = phoneNorm;
+    }
+    if (dto.password !== undefined) {
+      const saltRounds = this.configService.get('BCRYPT_SALT_ROUNDS', { infer: true });
+      dataToUpdate.password = await hash(dto.password, saltRounds);
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: dataToUpdate,
+      select: {
+        id: true,
+        ecorreo: true,
+        fullName: true,
+        phone: true,
+        role: true,
+        isActive: true,
+        updatedAt: true,
+      },
+    });
+  }
 
   // 1. Registro público inmediato para clientes E-commerce + vinculación omnicanal
   async registerCustomer(dto: RegisterCustomerDto) {

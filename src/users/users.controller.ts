@@ -22,6 +22,7 @@ import { CreateStaffDto } from './dto/create-staff.dto.js';
 import { RegisterCustomerDto } from './dto/register-customer.dto.js';
 import { UpsertContactDto } from './dto/upsert-contact.dto.js';
 import { UsersService } from './users.service.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
 
 @ApiTags('Usuarios, Direcciones y Contactos POS')
 @Controller('users')
@@ -33,6 +34,18 @@ export class UsersController {
   @ApiResponse({ status: 201, description: 'Cliente registrado y vinculado con historial POS si existía' })
   registerCustomer(@Body() dto: RegisterCustomerDto) {
     return this.usersService.registerCustomer(dto);
+  }
+
+  @Patch('me')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN, Role.CASHIER, Role.CUSTOMER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Actualizar mi propio perfil (sin modificar rol)' })
+  updateMyProfile(
+    @CurrentUser() user: any,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    return this.usersService.updateOwnProfile(user.id, dto);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
