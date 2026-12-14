@@ -1,5 +1,5 @@
 // src/config/swagger-custom.ts
-// review: Script personalizado inyectado en Swagger UI para auto-autorización JWT y seguimiento de órdenes pendientes por usuario
+// review: Script personalizado inyectado en Swagger UI para auto-autorización JWT, seguimiento de órdenes pendientes y sugerencia automática de dirección/checkout por usuario
 
 export const swaggerCustomJsStr = `
   window.addEventListener('load', function() {
@@ -41,6 +41,54 @@ export const swaggerCustomJsStr = `
       } catch (e) {}
     }
 
+    // review: Caché en memoria de la dirección principal (incluyendo su id) por userId
+    const userAddressCache = {};
+
+    // review: Obtiene el token Bearer activo almacenado en localStorage
+    function getCurrentToken() {
+      try {
+        const authData = JSON.parse(localStorage.getItem('authorized') || 'null');
+        return authData?.bearer?.value || null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    // review: Consulta la dirección registrada del usuario autenticado (isDefault o la primera disponible)
+    async function getPreferredAddressForUser(token, userId) {
+      if (!token || !userId) return null;
+      if (Object.prototype.hasOwnProperty.call(userAddressCache, userId)) {
+        return userAddressCache[userId];
+      }
+
+      try {
+        const res = await origFetch('/api/users/me/addresses', {
+          headers: { Authorization: 'Bearer ' + token }
+        });
+        if (!res.ok) return null;
+        const json = await res.json();
+        const addresses = Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : []);
+        // review: Evita cruce si cambió de usuario mientras se consultaban sus direcciones
+        if (getCurrentUserId() !== userId) return null;
+
+        if (addresses.length > 0) {
+          const defaultAddr = addresses.find((a) => a.isDefault) || addresses[0];
+          userAddressCache[userId] = {
+            id: defaultAddr.id,
+            addressLine: defaultAddr.addressLine,
+            district: defaultAddr.district,
+            reference: defaultAddr.reference || '',
+            isDefault: defaultAddr.isDefault ?? true,
+          };
+        } else {
+          userAddressCache[userId] = null;
+        }
+        return userAddressCache[userId];
+      } catch (e) {
+        return null;
+      }
+    }
+
     // review: Activa una sesión específica en Swagger UI y sincroniza sus órdenes pendientes
     function switchActiveSession(token) {
       localStorage.removeItem('swagger_active_ref');
@@ -59,6 +107,7 @@ export const swaggerCustomJsStr = `
         const payload = JSON.parse(atob(token.split('.')[1]));
         if (payload?.sub) {
           syncPendingOrderForUser(token, payload.sub);
+          getPreferredAddressForUser(token, payload.sub);
         }
       } catch (e) {}
     }
@@ -102,16 +151,15 @@ export const swaggerCustomJsStr = `
     }
 
     // review: Intercepta peticiones fetch para capturar JWT al hacer login, Cart ID y Order ID
+    // review: Sincroniza órdenes pendientes y dirección si el usuario recarga la página (F5) con sesión activa
     const origFetch = window.fetch;
-
-    // review: Sincroniza órdenes pendientes si el usuario recarga la página (F5) con sesión activa
     try {
-      const initialAuth = JSON.parse(localStorage.getItem('authorized') || 'null');
-      const initialToken = initialAuth?.bearer?.value;
+      const initialToken = getCurrentToken();
       const initialUserId = getCurrentUserId();
       if (initialToken && initialUserId) {
         saveSessionToVault(initialToken);
         syncPendingOrderForUser(initialToken, initialUserId);
+        getPreferredAddressForUser(initialToken, initialUserId);
       }
     } catch (e) {}
 
@@ -119,46 +167,131 @@ export const swaggerCustomJsStr = `
       const response = await origFetch.apply(this, args);
       try {
         const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || '';
+        const method = (args[1]?.method || 'GET').toUpperCase();
         if (response.status === 200 || response.status === 201) {
           const clone = response.clone();
           const json = await clone.json();
           const data = json?.data || json;
-
-          if (url.includes('/auth/login')) {
-            const token = data?.access_token;
-            if (token) {
-              saveSessionToVault(token);
-              switchActiveSession(token);
-            }
-          }
-
           const activeUserId = getCurrentUserId();
 
-          if (activeUserId && url.includes('/ecommerce/cart') && data?.cartId) {
-            localStorage.setItem('swagger_active_ref', JSON.stringify({
-              userId: activeUserId,
-              type: 'CART',
-              id: data.cartId
-            }));
-          }
+          // review: Clasifica la URL interceptada en una acción simple para evaluarla con switch
+          let actionType = '';
+          if (url.includes('/auth/login')) actionType = 'LOGIN';
+          else if (url.includes('/ecommerce/cart')) actionType = 'CART';
+          else if (url.includes('/ecommerce/checkout')) actionType = 'CHECKOUT';
+          else if (url.includes('/orders/') && url.includes('/cancel')) actionType = 'CANCEL_ORDER';
+          else if (url.includes('/users/me/addresses') && method === 'POST') actionType = 'NEW_ADDRESS';
 
-          if (activeUserId && url.includes('/ecommerce/checkout') && data?.id) {
-            localStorage.setItem('swagger_active_ref', JSON.stringify({
-              userId: activeUserId,
-              type: 'PENDING_ORDER',
-              orderNumber: data.orderNumber || '',
-              id: data.id
-            }));
-          }
+          switch (actionType) {
+            case 'LOGIN':
+              if (data?.access_token) {
+                saveSessionToVault(data.access_token);
+                switchActiveSession(data.access_token);
+              }
+              break;
 
-          // review: Oculta la píldora pendiente si el usuario cancela la orden
-          if (activeUserId && url.includes('/orders/') && url.includes('/cancel')) {
-            localStorage.removeItem('swagger_active_ref');
+            case 'CART':
+              if (activeUserId && data?.cartId) {
+                localStorage.setItem('swagger_active_ref', JSON.stringify({
+                  userId: activeUserId,
+                  type: 'CART',
+                  id: data.cartId
+                }));
+              }
+              break;
+
+            case 'CHECKOUT':
+              if (activeUserId && data?.id) {
+                localStorage.setItem('swagger_active_ref', JSON.stringify({
+                  userId: activeUserId,
+                  type: 'PENDING_ORDER',
+                  orderNumber: data.orderNumber || '',
+                  id: data.id
+                }));
+              }
+              break;
+
+            // review: Oculta la píldora pendiente si el usuario cancela la orden
+            case 'CANCEL_ORDER':
+              if (activeUserId) {
+                localStorage.removeItem('swagger_active_ref');
+              }
+              break;
+
+            // review: Invalida caché de direcciones si el usuario registró una nueva dirección
+            case 'NEW_ADDRESS':
+              if (activeUserId) {
+                delete userAddressCache[activeUserId];
+              }
+              break;
           }
         }
       } catch (e) {}
       return response;
     };
+
+    // review: Helper para escribir en el textarea de Swagger UI disparando el evento input de React
+    function setSwaggerTextareaValue(textarea, objValue) {
+      const nativeSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        'value'
+      )?.set;
+      if (nativeSetter) {
+        nativeSetter.call(textarea, JSON.stringify(objValue, null, 2));
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+
+    // review: Observa cuando se abre "Try it out" en direcciones o checkout para sugerir datos reales del usuario
+    const addressAutofillObserver = new MutationObserver(async () => {
+      try {
+        const userId = getCurrentUserId();
+        const token = getCurrentToken();
+        if (!userId || !token) return;
+
+        // 1. Autocompletado en POST /api/users/me/addresses
+        const addrBlock = document.querySelector(
+          '[id*="post_api_users_me_addresses"], [id*="UsersController_addAddress"]'
+        );
+        if (addrBlock) {
+          const textarea = addrBlock.querySelector('textarea.body-param__text');
+          if (textarea && textarea.dataset.autofilledUser !== userId) {
+            textarea.dataset.autofilledUser = userId;
+            const userAddress = await getPreferredAddressForUser(token, userId);
+            if (userAddress && getCurrentUserId() === userId) {
+              const { id, ...addressPayload } = userAddress;
+              setSwaggerTextareaValue(textarea, addressPayload);
+            }
+          }
+        }
+
+        // 2. Autocompletado de addressId en POST /api/ecommerce/checkout
+        const checkoutBlock = document.querySelector(
+          '[id*="post_api_ecommerce_checkout"], [id*="EcommerceController_checkout"]'
+        );
+        if (checkoutBlock) {
+          const textarea = checkoutBlock.querySelector('textarea.body-param__text');
+          if (textarea && textarea.dataset.autofilledUser !== userId) {
+            textarea.dataset.autofilledUser = userId;
+            const userAddress = await getPreferredAddressForUser(token, userId);
+            if (userAddress?.id && getCurrentUserId() === userId) {
+              let currentPayload = {};
+              try {
+                currentPayload = JSON.parse(textarea.value || '{}');
+              } catch (e) {}
+              // review: Conserva otros campos del ejemplo del DTO (ej. notes o paymentMethod) y reemplaza addressId
+              const updatedPayload = {
+                ...currentPayload,
+                addressId: userAddress.id,
+              };
+              setSwaggerTextareaValue(textarea, updatedPayload);
+            }
+          }
+        }
+      } catch (e) {}
+    });
+
+    addressAutofillObserver.observe(document.body, { childList: true, subtree: true });
 
     // review: Contenedor flotante superior derecho que apila la píldora de sesión y la de referencia activa
     const container = document.createElement('div');
@@ -217,14 +350,11 @@ export const swaggerCustomJsStr = `
       } catch (e) {}
     });
 
-        // review: Filtra visualmente tanto secciones completas como endpoints individuales según el rol del JWT activo
+    // review: Filtra endpoints leyendo las etiquetas de rol explícitas en @ApiOperation ([ADMIN], [ADMIN, CASHIER], [PÚBLICO])
     function filterSwaggerByRole(role) {
       const sections = document.querySelectorAll('.opblock-tag-section');
 
       sections.forEach((section) => {
-        const tagText = (section.querySelector('.opblock-tag')?.textContent || '').toLowerCase();
-
-        // 1. Si es ADMIN, mostrar absolutamente todas las secciones y endpoints
         if (role === 'ADMIN') {
           section.style.display = '';
           section.querySelectorAll('.opblock').forEach((op) => {
@@ -233,87 +363,59 @@ export const swaggerCustomJsStr = `
           return;
         }
 
-        // 2. Filtro a nivel de sección completa según rol
-        if (role === 'CASHIER') {
-          if (tagText.includes('dashboard')) {
-            section.style.display = 'none';
-            return;
-          }
-        } else if (role === 'CUSTOMER') {
-          if (tagText.includes('dashboard') || tagText.includes('pos')) {
-            section.style.display = 'none';
-            return;
-          }
-        } else {
-          // Sin sesión activa: solo permitir secciones públicas
-          const publicTags = ['autenticación', 'auth', 'catálogo', 'catalog', 'usuarios', 'users', 'app'];
-          if (!publicTags.some((p) => tagText.includes(p))) {
-            section.style.display = 'none';
-            return;
-          }
-        }
-
-// src/config/swagger-custom.ts
-        // 3. Filtro fino a nivel de endpoint individual (.opblock)
-        let visibleOpsCount = 0;
         const opblocks = section.querySelectorAll('.opblock');
+        let visibleOpsCount = 0;
 
         opblocks.forEach((op) => {
-          const method = (op.querySelector('.opblock-summary-method')?.textContent || '').trim().toUpperCase();
-          const path = (op.querySelector('.opblock-summary-path')?.textContent || '').trim().toLowerCase();
-          const desc = (op.querySelector('.opblock-summary-description')?.textContent || '').trim().toLowerCase();
+          const rawDesc = (op.querySelector('.opblock-summary-description')?.textContent || '').trim().toUpperCase();
+          const isLocked = Boolean(op.querySelector('.authorization__btn.locked'));
 
+          // review: Extrae únicamente el prefijo entre corchetes usando métodos de texto seguros
+          let roleTag = '';
+          if (rawDesc.startsWith('[') && rawDesc.indexOf(']') > 1) {
+             roleTag = rawDesc.substring(1, rawDesc.indexOf(']')).trim();
+          }
           let hideOp = false;
 
-          // Regla general: ocultar endpoints marcados como Solo ADMIN o destructivos
-          if (desc.includes('solo admin') || desc.includes('hard delete')) {
-            hideOp = true;
-          }
+          // review: Evalúa explícitamente la etiqueta de permisos del endpoint mediante switch
+          switch (roleTag) {
+            case 'ADMIN':
+              hideOp = role !== 'ADMIN';
+              break;
 
-          // Catálogo: solo ADMIN puede crear, editar, eliminar o ver inventario con costos
-          if (path.includes('/catalog/')) {
-            if (method !== 'GET' || path.includes('/inventory')) {
-              hideOp = true;
-            }
-          }
+            case 'ADMIN, CASHIER':
+              hideOp = role !== 'ADMIN' && role !== 'CASHIER';
+              break;
 
-          // Usuarios: solo ADMIN lista todos, crea staff o elimina cuentas
-          if (path.includes('/users')) {
-            const isRegister = path.includes('/register');
-            const isSelfRoute = Boolean(role) && (path.includes('/addresses') || path.endsWith('/me'));
-            if (!isRegister && !isSelfRoute) {
-              hideOp = true;
-            }
-          }
+            case 'CUSTOMER':
+              hideOp = role !== 'CUSTOMER';
+              break;
 
-          // Órdenes y Pagos: para CUSTOMER solo mostrar su historial (/my-orders) y cancelación propia
-          if (role !== 'CASHIER') {
-            if (
-              path.endsWith('/orders') ||
-              path.includes('/orders/social-media') ||
-              (path.includes('/orders/') && path.includes('/status'))
-            ) {
-              hideOp = true;
-            }
-            if (path.includes('/payments/webhook')) {
-              hideOp = true;
-            }
-          }
+            case 'ADMIN, CASHIER, CUSTOMER':
+            case 'AUTENTICADO':
+              hideOp = !role;
+              break;
 
-          // Sin sesión activa: ocultar rutas que requieren token (candado cerrado o /auth/profile)
-          if (!role) {
-            const isLocked = op.querySelector('.authorization__btn.locked');
-            if (isLocked || path.includes('/auth/profile')) {
-              hideOp = true;
-            }
+            case 'PÚBLICO':
+              hideOp = false;
+              break;
+
+            default:
+              // review: Si no tiene etiqueta explícita, oculta los protegidos con candado cuando no hay sesión
+              hideOp = !role && isLocked;
+              break;
           }
 
           op.style.display = hideOp ? 'none' : '';
           if (!hideOp) visibleOpsCount++;
         });
 
-        // Si la sección quedó sin endpoints visibles, ocultar también su cabecera
-        section.style.display = visibleOpsCount > 0 ? '' : 'none';
+        // Si la sección está expandida, ocultarla solo si quedó sin endpoints visibles
+        if (opblocks.length > 0) {
+          section.style.display = visibleOpsCount > 0 ? '' : 'none';
+        } else {
+          section.style.display = '';
+        }
       });
     }
 

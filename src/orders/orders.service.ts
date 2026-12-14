@@ -9,6 +9,7 @@ import { OrderSource, OrderStatus } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateSocialOrderDto } from './dto/create-social-order.dto.js';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto.js';
+import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class OrdersService {
@@ -40,7 +41,20 @@ export class OrdersService {
           throw new NotFoundException(`Producto ${productId} no disponible`);
         }
 
-        if (product.stock < quantity) {
+        // review: Descuento atómico a nivel de fila para evitar sobreventa por concurrencia
+        const updated = await tx.product.updateMany({
+          where: {
+            id: productId,
+            deletedAt: null,
+            isActive: true,
+            stock: { gte: quantity },
+          },
+          data: {
+            stock: { decrement: quantity },
+          },
+        });
+
+        if (updated.count === 0) {
           throw new BadRequestException(
             `Stock insuficiente para "${product.name}". Disponible: ${product.stock}`,
           );
@@ -56,22 +70,15 @@ export class OrdersService {
           unitPrice,
           subtotal,
         });
-
-        await tx.product.update({
-          where: { id: productId },
-          data: { stock: { decrement: quantity } },
-        });
       }
 
-      const ordersCount = await tx.order.count();
-      const orderNumber = `ORD-${new Date().getFullYear()}-${String(ordersCount + 1).padStart(4, '0')}`;
-
-      return tx.order.create({
+      // review: Crear orden con folio temporal y formatear ORD-YYYY-XXXX usando el seqNum de PostgreSQL
+      const tempOrder = await tx.order.create({
         data: {
           deliveryAddressText: dto.deliveryAddressText.trim(),
           recipientName: dto.recipientName.trim(),
           recipientPhone: dto.recipientPhone.trim(),
-          orderNumber,
+          orderNumber: `TEMP-${randomUUID().slice(0, 18)}`,
           totalProductsAmount,
           status: dto.status ?? OrderStatus.PENDING,
           source: OrderSource.SOCIAL_MEDIA,
@@ -80,6 +87,13 @@ export class OrdersService {
             create: orderItemsData,
           },
         },
+      });
+
+      const orderNumber = `ORD-${new Date().getFullYear()}-${String(tempOrder.seqNum).padStart(4, '0')}`;
+
+      return tx.order.update({
+        where: { id: tempOrder.id },
+        data: { orderNumber },
         include: {
           items: {
             include: { product: { select: { sku: true, name: true } } },
@@ -121,7 +135,44 @@ export class OrdersService {
     });
   }
 
-  // 4. Actualizar estado logístico (si pasa a CANCELLED, devuelve stock automáticamente)
+  // 4. Cancelación directa por parte del cliente mientras la orden está PENDING
+  async cancelCustomerOrder(orderId: string, customerId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: orderId, customerId, deletedAt: null },
+        include: { items: true },
+      });
+
+      if (!order) {
+        throw new NotFoundException('Orden no encontrada');
+      }
+
+      if (order.status !== OrderStatus.PENDING) {
+        throw new BadRequestException(
+          `Solo puedes cancelar órdenes pendientes de pago (Estado actual: ${order.status})`,
+        );
+      }
+
+      for (const item of order.items) {
+        await tx.product.update({
+          where: { id: item.productId },
+          data: { stock: { increment: item.quantity } },
+        });
+      }
+
+      return tx.order.update({
+        where: { id: orderId },
+        data: { status: OrderStatus.CANCELLED },
+        include: {
+          items: {
+            include: { product: { select: { sku: true, name: true } } },
+          },
+        },
+      });
+    });
+  }
+
+  // 5. Actualizar estado logístico con máquina de estados estricta
   async updateOrderStatus(orderId: string, dto: UpdateOrderStatusDto) {
     return this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({
@@ -133,12 +184,23 @@ export class OrdersService {
         throw new NotFoundException('Orden no encontrada');
       }
 
-      if (order.status === OrderStatus.CANCELLED) {
-        throw new BadRequestException('No se puede modificar una orden ya cancelada');
+      if (order.status === dto.status) {
+        return order;
       }
 
-      if (order.status === OrderStatus.DELIVERED && dto.status === OrderStatus.CANCELLED) {
-        throw new BadRequestException('No se puede cancelar una orden ya entregada');
+      // review: Máquina de estados válida para evitar retrocesos o despachos sin pago
+      const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
+        [OrderStatus.PENDING]: [OrderStatus.PAID, OrderStatus.CANCELLED],
+        [OrderStatus.PAID]: [OrderStatus.ON_THE_WAY, OrderStatus.CANCELLED],
+        [OrderStatus.ON_THE_WAY]: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
+        [OrderStatus.DELIVERED]: [],
+        [OrderStatus.CANCELLED]: [],
+      };
+
+      if (!allowedTransitions[order.status].includes(dto.status)) {
+        throw new BadRequestException(
+          `Transición logística inválida: no se puede pasar de ${order.status} a ${dto.status}`,
+        );
       }
 
       if (dto.status === OrderStatus.CANCELLED) {

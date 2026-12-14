@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 // CORRECCIÓN: PaymentStatus estará disponible tras correr `pnpm prisma migrate dev` o `pnpm prisma generate`
-import { OrderStatus, PaymentStatus } from '../../generated/prisma/client.js';
+import { OrderStatus, PaymentStatus, Role } from '../../generated/prisma/client.js';
 import type { EnvVars } from '../config/env.validation.js'; // CORRECCIÓN: Faltaba importar EnvVars para tipar ConfigService
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MockpayWebhookDto } from './dto/mockpay-webhook.dto.js';
@@ -25,9 +25,14 @@ export class PaymentsService {
   ) {}
 
   // PASO 2 DE LA GUÍA: Crear intención de pago S2S y obtener checkout_url
-  async createPaymentIntent(userId: string, orderId: string) {
+  async createPaymentIntent(user: { id: string; role: Role }, orderId: string) {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, customerId: userId, deletedAt: null },
+      where: {
+        id: orderId,
+        deletedAt: null,
+        // review: Si es CUSTOMER solo puede generar link de sus propias órdenes; ADMIN/CASHIER pueden para cualquiera
+        ...(user.role === Role.CUSTOMER ? { customerId: user.id } : {}),
+      },
     });
 
     if (!order) {
@@ -38,6 +43,25 @@ export class PaymentsService {
       throw new BadRequestException(
         `La orden ${order.orderNumber} no está pendiente de pago (Estado: ${order.status})`,
       );
+    }
+
+    // review: Reutiliza el checkoutUrl si ya existe una transacción PENDING previa para esta orden
+    const existingPendingTx = await this.prisma.paymentTransaction.findFirst({
+      where: {
+        orderId: order.id,
+        status: PaymentStatus.PENDING,
+        checkoutUrl: { not: null },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (existingPendingTx) {
+      return {
+        transactionId: existingPendingTx.id,
+        externalTransactionId: existingPendingTx.externalId,
+        checkoutUrl: existingPendingTx.checkoutUrl,
+        reused: true,
+      };
     }
 
     // CORRECCIÓN: Obtener variables con { infer: true }
@@ -66,29 +90,38 @@ export class PaymentsService {
       throw new InternalServerErrorException('No se pudo iniciar la sesión de pago con MockPay');
     }
 
-    const data: { id_transaccion: string; checkout_url: string } = await response.json();
+    // review: Soporta tanto id_transaccion/checkout_url como id/checkoutUrl de MockPay
+    const data: any = await response.json();
+    const externalId: string = data.id_transaccion ?? data.id;
+    const checkoutUrl: string = data.checkout_url ?? data.checkoutUrl;
+
+    if (!externalId || !checkoutUrl) {
+      this.logger.error(`Respuesta inesperada de MockPay: ${JSON.stringify(data)}`);
+      throw new InternalServerErrorException('MockPay no devolvió credenciales de cobro válidas');
+    }
 
     // Guardamos el intento de pago en nuestra nueva tabla
     const transaction = await this.prisma.paymentTransaction.create({
       data: {
         orderId: order.id,
-        externalId: data.id_transaccion,
+        externalId,
         amount: order.totalProductsAmount,
         currency: 'PEN',
         status: PaymentStatus.PENDING,
-        checkoutUrl: data.checkout_url,
+        checkoutUrl,
       },
     });
 
     return {
       transactionId: transaction.id,
-      externalTransactionId: data.id_transaccion,
-      checkoutUrl: data.checkout_url,
+      externalTransactionId: externalId,
+      checkoutUrl,
+      reused: false,
     };
   }
 
   // PASO 4 DE LA GUÍA: Procesar Webhook S2S de MockPay
- async handleMockpayWebhook(payload: MockpayWebhookDto) {
+  async handleMockpayWebhook(payload: MockpayWebhookDto) {
     const orderId = payload.metadata?.order_id;
 
     if (!orderId) {
@@ -104,8 +137,7 @@ export class PaymentsService {
       : PaymentStatus.FAILED;
 
     await this.prisma.$transaction(async (tx) => {
-
-      // 1. Verificar si la transacción ya fue procesada (Idempotencia)
+      // 1. Verificar si la transacción ya fue procesada o la orden ya está pagada/cancelada (Idempotencia)
       const existingTx = await tx.paymentTransaction.findUnique({
         where: { externalId: payload.id },
       });
@@ -115,6 +147,17 @@ export class PaymentsService {
         return;
       }
 
+      const currentOrder = await tx.order.findUnique({
+        where: { id: orderId },
+      });
+
+      if (!currentOrder || currentOrder.status === OrderStatus.PAID || currentOrder.status === OrderStatus.CANCELLED) {
+        this.logger.warn(
+          `Webhook ${payload.id} ignorado: Orden ${orderId} ya está en estado ${currentOrder?.status ?? 'INEXISTENTE'}`,
+        );
+        return;
+      }
+      
       // 2. Actualizar o crear registro de transacción con el payload completo
       await tx.paymentTransaction.upsert({
         where: { externalId: payload.id },
@@ -152,9 +195,18 @@ export class PaymentsService {
   }
 
   // REVISIÓN: Nuevo método para listar el historial de transacciones y webhooks recibidos
-  async getTransactionsHistory(orderId?: string) {
+  async getTransactionsHistory(
+    user: { id: string; role: Role },
+    orderId?: string,
+  ) {
     return this.prisma.paymentTransaction.findMany({
-      where: orderId ? { orderId } : undefined,
+      where: {
+        ...(orderId ? { orderId } : {}),
+        // review: Si el usuario es CUSTOMER, restringe la consulta únicamente a sus propias órdenes
+        ...(user.role === Role.CUSTOMER
+          ? { order: { customerId: user.id } }
+          : {}),
+      },
       orderBy: { createdAt: 'desc' },
       include: {
         order: {

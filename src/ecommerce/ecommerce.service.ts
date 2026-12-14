@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AddCartItemDto } from './dto/add-cart-item.dto.js';
 import { CheckoutDto } from './dto/checkout.dto.js';
 import { UpdateCartItemDto } from './dto/update-cart-item.dto.js';
+import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class EcommerceService {
@@ -275,7 +276,20 @@ export class EcommerceService {
           );
         }
 
-        if (freshProduct.stock < item.quantity) {
+        // review: Descuento atómico a nivel de fila para evitar race condition en checkout
+        const updated = await tx.product.updateMany({
+          where: {
+            id: freshProduct.id,
+            deletedAt: null,
+            isActive: true,
+            stock: { gte: item.quantity },
+          },
+          data: {
+            stock: { decrement: item.quantity },
+          },
+        });
+
+        if (updated.count === 0) {
           throw new BadRequestException(
             `Stock insuficiente para "${freshProduct.name}". Disponible: ${freshProduct.stock}, en carrito: ${item.quantity}`,
           );
@@ -291,21 +305,13 @@ export class EcommerceService {
           unitPrice,
           subtotal,
         });
-
-        await tx.product.update({
-          where: { id: freshProduct.id },
-          data: { stock: { decrement: item.quantity } },
-        });
       }
 
-      const ordersCount = await tx.order.count();
-      const orderNumber = `ORD-${new Date().getFullYear()}-${String(ordersCount + 1).padStart(4, '0')}`;
-
-      const createdOrder = await tx.order.create({
+      const tempOrder = await tx.order.create({
         data: {
           customerId: userId,
           addressId: address.id,
-          orderNumber,
+          orderNumber: `TEMP-${randomUUID().slice(0, 18)}`,
           totalProductsAmount,
           status: OrderStatus.PENDING,
           source: OrderSource.WEB,
@@ -314,6 +320,13 @@ export class EcommerceService {
             create: orderItemsData,
           },
         },
+      });
+
+      const orderNumber = `ORD-${new Date().getFullYear()}-${String(tempOrder.seqNum).padStart(4, '0')}`;
+
+      const createdOrder = await tx.order.update({
+        where: { id: tempOrder.id },
+        data: { orderNumber },
         include: {
           address: true,
           items: {

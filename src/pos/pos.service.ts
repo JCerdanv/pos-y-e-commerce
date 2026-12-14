@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CloseRegisterDto } from './dto/close-register.dto.js';
 import { CreatePosSaleDto } from './dto/create-pos-sale.dto.js';
 import { OpenRegisterDto } from './dto/open-register.dto.js';
+import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class PosService {
@@ -107,7 +108,20 @@ export class PosService {
           throw new NotFoundException(`Producto ${productId} no disponible`);
         }
 
-        if (product.stock < quantity) {
+        // review: Descuento atómico a nivel de fila para evitar sobreventa por concurrencia
+        const updated = await tx.product.updateMany({
+          where: {
+            id: productId,
+            deletedAt: null,
+            isActive: true,
+            stock: { gte: quantity },
+          },
+          data: {
+            stock: { decrement: quantity },
+          },
+        });
+
+        if (updated.count === 0) {
           throw new BadRequestException(
             `Stock insuficiente para "${product.name}" (SKU: ${product.sku}). Disponible: ${product.stock}, solicitado: ${quantity}`,
           );
@@ -123,30 +137,29 @@ export class PosService {
           unitPrice,
           subtotal,
         });
-
-        // Descontar inventario al instante (sincronizado con E-commerce)
-        await tx.product.update({
-          where: { id: productId },
-          data: { stock: { decrement: quantity } },
-        });
       }
 
-      // D. Generar número de boleta correlativo y crear la venta
-      const salesCount = await tx.posSale.count();
-      const receiptNumber = `BOL-${String(salesCount + 1).padStart(4, '0')}`;
-
-      return tx.posSale.create({
+      
+      // D. Crear venta con folio temporal y formatear BOL-XXXX usando el seqNum generado por PostgreSQL
+      const createdSale = await tx.posSale.create({
         data: {
           cashRegisterId: openRegister.id,
           cashierId,
           customerContactId: dto.customerContactId ?? null,
-          receiptNumber,
+          receiptNumber: `TEMP-${randomUUID().slice(0, 18)}`,
           totalAmount,
           paymentMethod: dto.paymentMethod,
           items: {
             create: saleItemsData,
           },
         },
+      });
+
+      const receiptNumber = `BOL-${String(createdSale.seqNum).padStart(4, '0')}`;
+
+      return tx.posSale.update({
+        where: { id: createdSale.id },
+        data: { receiptNumber },
         include: {
           items: {
             include: { product: { select: { sku: true, name: true } } },

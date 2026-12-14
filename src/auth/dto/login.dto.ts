@@ -1,19 +1,35 @@
 // src/auth/dto/login.dto.ts
 
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, MinLength } from 'class-validator';
+import { ApiHideProperty, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsOptional, IsString, MinLength } from 'class-validator';
 
 export class LoginDto {
-  @ApiProperty({
-    example: 'admin@tienda.com',
-    description: 'Correo electrónico (ecorreo) o número de celular registrado',
-  })
+  // review: Se oculta en Swagger para no confundir al usuario, pero se mantiene para compatibilidad interna con Passport
+  @ApiHideProperty()
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Debe ingresar su correo o número de celular' })
-  identifier: string;
+  identifier?: string;
+
+  @ApiPropertyOptional({
+    example: 'cliente@correo.com',
+    description: 'Correo electrónico registrado (opcional si ingresa con phone)',
+  })
+  @IsOptional()
+  // review: Permite enviar directamente ecorreo sin provocar rechazo por forbidNonWhitelisted
+  @IsString()
+  ecorreo?: string;
+ 
+  @ApiPropertyOptional({
+    example: '+51999555666',
+    description: 'Número de celular registrado (opcional si ingresa con ecorreo)',
+  })
+  // review: Permite enviar directamente phone sin provocar rechazo por forbidNonWhitelisted
+  @IsOptional()
+  @IsString()
+  phone?: string;
 
   @ApiProperty({
-    example: 'Password123!',
+    example: 'Pass789!',
     description: 'Contraseña del usuario',
   })
   @IsString()
