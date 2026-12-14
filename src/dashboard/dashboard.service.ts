@@ -269,7 +269,7 @@ export class DashboardService {
       );
     }
 
-    return this.toUtf8BomBuffer(rows);
+    return this.toLatin1CsvBuffer(rows);
   }
 
   // exporta inventario generado CSV   exportInventoryCsv
@@ -365,14 +365,15 @@ export class DashboardService {
       );
     }
 
-    return this.toUtf8BomBuffer(rows);
+    return this.toLatin1CsvBuffer(rows);
   }
 
   // consulta auditoría y eventos del sistema  getAuditLogs
   async getAuditLogs(limit = 50, method?: string) {
     return this.prisma.auditLog.findMany({
       where: {
-        ...(method ? { method: method.toUpperCase().trim() } : {}),
+        // ...(method ? { method: method.toUpperCase().trim() } : {}),
+        method: method ? method.toUpperCase().trim() : undefined,
       },
       include: {
         user: {
@@ -438,7 +439,7 @@ export class DashboardService {
       );
     }
 
-    return this.toUtf8BomBuffer(rows);
+    return this.toLatin1CsvBuffer(rows);
   }
 
 
@@ -503,18 +504,33 @@ export class DashboardService {
       lines.push('OK;-;"Sin alertas de stock";-;-;-');
     }
 
-    return this.toUtf8BomBuffer(lines);
+    return this.toLatin1CsvBuffer(lines);
   }
 
+    // review: Repara doble codificacion UTF-8 (ej. "MarÃ­a" -> "María") conservando tildes y ñ
+  private fixMojibake(text: string): string {
+    if (/Ã[\x80-\xBF]/.test(text)) {
+      try {
+        return Buffer.from(text, 'latin1').toString('utf-8');
+      } catch {
+        return text;
+      }
+    }
+    return text;
+  }
+
+
   private escapeCsvCell(value: string | number): string {
-    const str = String(value ?? '');
+    // const str = String(value ?? '');
+    // review: Limpia posible mojibake antes de formatear la celda CSV
+    const str = this.fixMojibake(String(value ?? ''));    
     if (str.includes(';') || str.includes('"') || str.includes('\n')) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;
   }
 
-  private toUtf8BomBuffer(rows: string[]): Buffer {
+  private toLatin1CsvBuffer(rows: string[]): Buffer {
     const generatedAt = new Date().toLocaleString('es-PE', {
       day: '2-digit',
       month: '2-digit',
@@ -530,8 +546,9 @@ export class DashboardService {
       `Reporte generado el:;${this.escapeCsvCell(generatedAt)}`,
     ];
 
-    const bom = Buffer.from([0xef, 0xbb, 0xbf]);
-    const content = Buffer.from(rowsWithFooter.join('\r\n'), 'utf-8');
-    return Buffer.concat([bom, content]);
+    // const bom = Buffer.from([0xef, 0xbb, 0xbf]);
+    // const content = Buffer.from(rowsWithFooter.join('\r\n'), 'utf-8');
+    // return Buffer.concat([bom, content]);
+    return Buffer.from(rowsWithFooter.join('\r\n'), 'latin1');
   }
 }

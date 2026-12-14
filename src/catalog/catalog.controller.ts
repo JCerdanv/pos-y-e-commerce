@@ -39,7 +39,7 @@ export class CatalogController {
   // ==========================================
 
   @Get('categories')
-  @ApiOperation({ summary: 'Listar categorías activas (Público)' })
+  @ApiOperation({ summary: '[PÚBLICO] Listar categorías activas' })
   findAllCategories() {
     return this.catalogService.findAllCategories();
   }
@@ -48,7 +48,7 @@ export class CatalogController {
   @ApiBearerAuth()
   @Post('categories')
   @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Crear nueva categoría (Solo ADMIN)' })
+  @ApiOperation({ summary: '[ADMIN] Crear nueva categoría' })
   createCategory(@Body() dto: CreateCategoryDto) {
     return this.catalogService.createCategory(dto);
   }
@@ -57,7 +57,7 @@ export class CatalogController {
   @ApiBearerAuth()
   @Delete('categories/:id')
   @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Eliminar categoría con Soft Delete (Solo ADMIN)' })
+  @ApiOperation({ summary: '[ADMIN] Eliminar categoría con Soft Delete' })
   softDeleteCategory(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: any,
@@ -71,7 +71,7 @@ export class CatalogController {
 
   @Get('products')
   @ApiOperation({
-    summary: 'Vitrina pública E-commerce (solo con stock > 0 y sin costo de adquisición)',
+    summary: '[PÚBLICO] Vitrina pública E-commerce (solo con stock > 0 y sin costo de adquisición)',
   })
   @ApiQuery({ name: 'categoryId', required: false })
   @ApiQuery({ name: 'search', required: false })
@@ -87,7 +87,7 @@ export class CatalogController {
   @Get('inventory')
   @Roles(Role.ADMIN, Role.CASHIER)
   @ApiOperation({
-    summary: 'Inventario completo para tienda física (incluye stock 0 y costo de adquisición)',
+    summary: '[ADMIN, CASHIER] Inventario completo para tienda física (incluye stock 0 y costo de adquisición)',
   })
   @ApiQuery({ name: 'categoryId', required: false })
   @ApiQuery({ name: 'search', required: false })
@@ -102,7 +102,7 @@ export class CatalogController {
   @ApiBearerAuth()
   @Post('products')
   @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Registrar nuevo producto en inventario (Solo ADMIN)' })
+  @ApiOperation({ summary: '[ADMIN] Registrar nuevo producto en inventario' })
   createProduct(@Body() dto: CreateProductDto) {
     return this.catalogService.createProduct(dto);
   }
@@ -111,7 +111,7 @@ export class CatalogController {
   @ApiBearerAuth()
   @Patch('products/:id')
   @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Actualizar datos, precio o stock de producto (Solo ADMIN)' })
+  @ApiOperation({ summary: '[ADMIN] Actualizar datos, precio o stock de producto' })
   updateProduct(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProductDto,
@@ -123,7 +123,7 @@ export class CatalogController {
   @ApiBearerAuth()
   @Delete('products/:id')
   @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Soft Delete de producto (conserva historial de ventas)' })
+  @ApiOperation({ summary: '[ADMIN] Soft Delete de producto (conserva historial de ventas)' })
   softDeleteProduct(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: any,
@@ -136,7 +136,7 @@ export class CatalogController {
   @Delete('products/:id/force')
   @Roles(Role.ADMIN)
   @ApiOperation({
-    summary: 'Hard Delete de producto (solo permitido si nunca tuvo ventas ni órdenes)',
+    summary: '[ADMIN] Hard Delete de producto (solo permitido si nunca tuvo ventas ni órdenes)',
   })
   @ApiResponse({ status: 409, description: 'Conflicto si tiene ventas históricas vinculadas' })
   hardDeleteProduct(@Param('id', ParseUUIDPipe) id: string) {

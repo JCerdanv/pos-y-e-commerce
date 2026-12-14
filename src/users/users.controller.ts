@@ -30,17 +30,27 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post('register')
-  @ApiOperation({ summary: 'Registro público inmediato para clientes E-commerce' })
+  @ApiOperation({ summary: '[PÚBLICO] Registro público inmediato para clientes E-commerce' })
   @ApiResponse({ status: 201, description: 'Cliente registrado y vinculado con historial POS si existía' })
   registerCustomer(@Body() dto: RegisterCustomerDto) {
     return this.usersService.registerCustomer(dto);
   }
 
+    // review: Nuevo endpoint GET /api/users/me para ver perfil completo y direcciones
+  @Get('me')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN, Role.CASHIER, Role.CUSTOMER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '[ADMIN, CASHIER, CUSTOMER] Obtener mi perfil completo y direcciones' })
+  getMyProfile(@CurrentUser() user: any) {
+    return this.usersService.getOwnProfile(user.id);
+  }
+  
   @Patch('me')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN, Role.CASHIER, Role.CUSTOMER)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Actualizar mi propio perfil (sin modificar rol)' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER, CUSTOMER] Actualizar mi propio perfil (sin modificar rol)' })
   updateMyProfile(
     @CurrentUser() user: any,
     @Body() dto: UpdateProfileDto,
@@ -52,7 +62,7 @@ export class UsersController {
   @ApiBearerAuth()
   @Post('staff')
   @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Crear cuenta de personal ADMIN o CASHIER (Solo ADMIN)' })
+  @ApiOperation({ summary: '[ADMIN] Crear cuenta de personal tipo Admin o Cashier' })
   createStaff(@Body() dto: CreateStaffDto) {
     return this.usersService.createStaff(dto);
   }
@@ -61,7 +71,7 @@ export class UsersController {
   @ApiBearerAuth()
   @Get()
   @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Listar todos los usuarios activos (Solo ADMIN)' })
+  @ApiOperation({ summary: '[ADMIN] Listar todos los usuarios activos' })
   findAll() {
     return this.usersService.findAll();
   }
@@ -69,7 +79,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @Post('me/addresses')
-  @ApiOperation({ summary: 'Agregar dirección de entrega al perfil del usuario autenticado' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER, CUSTOMER] Agregar dirección de entrega al perfil del usuario autenticado' })
   addAddress(@CurrentUser() user: any, @Body() dto: CreateAddressDto) {
     return this.usersService.addAddress(user.id, dto);
   }
@@ -77,7 +87,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @Get('me/addresses')
-  @ApiOperation({ summary: 'Listar direcciones de entrega del usuario autenticado' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER, CUSTOMER] Listar direcciones de entrega del usuario autenticado' })
   getMyAddresses(@CurrentUser() user: any) {
     return this.usersService.getMyAddresses(user.id);
   }
@@ -86,7 +96,7 @@ export class UsersController {
   @ApiBearerAuth()
   @Post('pos-contacts')
   @Roles(Role.ADMIN, Role.CASHIER)
-  @ApiOperation({ summary: 'Buscar o registrar contacto permanente de cliente en mostrador POS' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER] Buscar o registrar contacto permanente de cliente en mostrador POS' })
   findOrCreatePosContact(@Body() dto: UpsertContactDto) {
     return this.usersService.findOrCreatePosContact(dto);
   }
@@ -94,7 +104,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @Patch('me/contact')
-  @ApiOperation({ summary: 'Actualizar correo/celular conservando historial INACTIVE_UPDATED' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER, CUSTOMER] Actualizar correo/celular conservando historial INACTIVE_UPDATED' })
   rotateContact(@CurrentUser() user: any, @Body() dto: UpsertContactDto) {
     return this.usersService.rotateCustomerContact(user.id, dto);
   }
@@ -103,7 +113,7 @@ export class UsersController {
   @ApiBearerAuth()
   @Delete(':id')
   @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Desactivar y aplicar Soft Delete a un usuario (Solo ADMIN)' })
+  @ApiOperation({ summary: '[ADMIN] Desactivar y aplicar Soft Delete a un usuario' })
   softDelete(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: any) {
     return this.usersService.softDelete(id, admin.id);
   }

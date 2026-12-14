@@ -14,11 +14,12 @@ import {
   UsePipes, // REVISIÓN: Importar UsePipes para evitar rechazo por campos extra en el webhook
   ValidationPipe, // REVISIÓN: Importar ValidationPipe
 } from '@nestjs/common';
-import { ApiBearerAuth, 
-         ApiOperation, 
-         ApiQuery, // REVISIÓN: Documentar query opcional en Swagger
-         ApiTags 
-        } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery, // REVISIÓN: Documentar query opcional en Swagger
+  ApiTags,
+} from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { MockpayWebhookDto } from './dto/mockpay-webhook.dto.js';
@@ -32,36 +33,38 @@ export class PaymentsController {
   @Post('create-intent/:orderId')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @ApiOperation({ summary: 'Generar link de pago (checkout_url) en MockPay para una orden' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER, CUSTOMER] Generar link de pago (checkout_url) en MockPay para una orden' })
   createIntent(
     @CurrentUser() user: any,
     @Param('orderId', ParseUUIDPipe) orderId: string,
-  ) {
-    return this.paymentsService.createPaymentIntent(user.id, orderId);
-  }
-
+    ) {
+      return this.paymentsService.createPaymentIntent(user, orderId);
+    }
+  
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
   // CORRECCIÓN: Desactivar forbidNonWhitelisted solo en este endpoint para aceptar campos extra de MockPay
   @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }))
-  @ApiOperation({ summary: 'Webhook S2S público que recibe la confirmación de MockPay' })
+  @ApiOperation({ summary: '[ADMIN] Webhook S2S público que recibe la confirmación de MockPay' })
   receiveWebhook(@Body() payload: MockpayWebhookDto) {
     return this.paymentsService.handleMockpayWebhook(payload);
   }
 
-    // REVISIÓN: Endpoint GET /api/payments/transactions para auditar webhooks en Swagger
+  // REVISIÓN: Endpoint GET /api/payments/transactions para auditar webhooks en Swagger
   @Get('transactions')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @ApiOperation({ summary: 'Listar historial de transacciones y webhooks recibidos de MockPay' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER, CUSTOMER] Listar historial de transacciones y webhooks recibidos de MockPay' })
   @ApiQuery({
     name: 'orderId',
     required: false,
     description: 'Filtrar transacciones por UUID de orden (opcional)',
   })
   getTransactions(
+    // review: Inyecta el usuario autenticado para filtrar sus propias transacciones si es CUSTOMER
+    @CurrentUser() user: any,
     @Query('orderId', new ParseUUIDPipe({ optional: true })) orderId?: string,
   ) {
-    return this.paymentsService.getTransactionsHistory(orderId);
+    return this.paymentsService.getTransactionsHistory(user, orderId);
   }
 }

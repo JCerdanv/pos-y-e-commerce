@@ -39,7 +39,8 @@ export class AuthService {
     const isPasswordValid = await compare(plainPassword, user.password);
     if (!isPasswordValid) return null;
 
-    const { password, ...result } = user;
+    // const { password, ...result } = user;
+    const { password: _password, ...result } = user;
     return result;
   }
 

@@ -7,7 +7,6 @@
 // • 4 productos agotados(stock: 0): Uno en cada categoría(AUD-005, PER-005, ACC-005, GAM-005) para probar de inmediato que la vitrina pública los oculta o bloquea su compra.
 // • Datos precargados para el despliegue en Supabase: Cumple directamente con el requisito del jueves de tener usuarios, categorías, inventario, ventas POS y órdenes web listas para la demo.
 
-//import 'dotenv/config';
 import { hash } from 'bcryptjs';
 import {
   PrismaClient,
@@ -29,8 +28,9 @@ async function main() {
 
   // 1. Limpieza ordenada de hijas a padres (sin tocar audit_logs)
   await prisma.$transaction([
-    prisma.orderItem.deleteMany(),
-    prisma.order.deleteMany(),
+    prisma.paymentTransaction.deleteMany(),  // 1. pagos (hijos de Orders)
+    prisma.orderItem.deleteMany(),           // 2. items (hijos de Orders)
+    prisma.order.deleteMany(),               // 3. ordens padre 
     prisma.cartItem.deleteMany(),
     prisma.cart.deleteMany(),
     prisma.posSaleItem.deleteMany(),

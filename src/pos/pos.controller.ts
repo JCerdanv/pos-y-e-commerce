@@ -29,20 +29,20 @@ export class PosController {
   constructor(private readonly posService: PosService) {}
 
   @Post('registers/open')
-  @ApiOperation({ summary: 'Abrir turno de caja con monto inicial' })
+   @ApiOperation({ summary: '[ADMIN, CASHIER] Abrir turno de caja con monto inicial' })
   openRegister(@CurrentUser() user: any, @Body() dto: OpenRegisterDto) {
     return this.posService.openRegister(user.id, dto);
   }
 
   @Get('registers/current')
-  @ApiOperation({ summary: 'Consultar caja abierta actual y ventas del turno' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER] Consultar caja abierta actual y ventas del turno' })
   getCurrentRegister(@CurrentUser() user: any) {
     return this.posService.getCurrentRegister(user.id);
   }
 
   @Post('sales')
   @ApiOperation({
-    summary: 'Registrar venta de mostrador (descuenta stock en transacción atómica)',
+    summary: '[ADMIN, CASHIER] Registrar venta de mostrador (descuenta stock en transacción atómica)',
   })
   @ApiResponse({ status: 201, description: 'Venta registrada y stock descontado' })
   @ApiResponse({ status: 400, description: 'Caja cerrada o stock insuficiente' })
@@ -51,7 +51,7 @@ export class PosController {
   }
 
   @Post('registers/:id/close')
-  @ApiOperation({ summary: 'Cerrar caja y generar arqueo (esperado vs contado)' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER] Cerrar caja y generar arqueo (esperado vs contado)' })
   closeRegister(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: any,

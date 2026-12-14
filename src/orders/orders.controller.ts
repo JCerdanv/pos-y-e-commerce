@@ -36,7 +36,7 @@ export class OrdersController {
   @Post('social-media')
   @Roles(Role.ADMIN, Role.CASHIER)
   @ApiOperation({
-    summary: 'Registrar pedido manual desde redes sociales (Facebook / WhatsApp)',
+      summary: '[ADMIN, CASHIER] Registrar pedido manual desde redes sociales (Facebook / WhatsApp)',
   })
   createSocialMediaOrder(@Body() dto: CreateSocialOrderDto) {
     return this.ordersService.createSocialMediaOrder(dto);
@@ -44,22 +44,32 @@ export class OrdersController {
 
   @Get()
   @Roles(Role.ADMIN, Role.CASHIER)
-  @ApiOperation({ summary: 'Listar cola de pedidos web y redes sociales (ADMIN / CASHIER)' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER] Listar cola de pedidos web y redes sociales' })
   @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
   findAllOrders(@Query('status') status?: OrderStatus) {
     return this.ordersService.findAllOrders(status);
   }
 
   @Get('my-orders')
-  @ApiOperation({ summary: 'Consultar historial de compras del cliente autenticado' })
+  @ApiOperation({ summary: '[ADMIN, CASHIER, CUSTOMER] Consultar historial de compras del cliente autenticado' })
   findMyOrders(@CurrentUser() user: any) {
     return this.ordersService.findMyOrders(user.id);
+  }
+
+  @Patch(':id/cancel')
+  @Roles(Role.CUSTOMER)
+  @ApiOperation({ summary: '[CUSTOMER] Cancelar mi orden pendiente de pago y liberar stock' })
+  cancelMyOrder(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.ordersService.cancelCustomerOrder(id, user.id);
   }
 
   @Patch(':id/status')
   @Roles(Role.ADMIN, Role.CASHIER)
   @ApiOperation({
-    summary: 'Cambiar estado logístico (si pasa a CANCELLED repone stock automáticamente)',
+    summary: '[ADMIN, CASHIER] Cambiar estado logístico (si pasa a CANCELLED repone stock automáticamente)',
   })
   updateOrderStatus(
     @Param('id', ParseUUIDPipe) id: string,

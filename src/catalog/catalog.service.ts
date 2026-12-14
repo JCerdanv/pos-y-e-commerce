@@ -191,12 +191,29 @@ export class CatalogService {
       throw new NotFoundException('Producto no encontrado');
     }
 
+    const finalSalePrice = dto.salePrice ?? Number(existing.salePrice);
+    const finalPurchaseCost = dto.purchaseCost ?? Number(existing.purchaseCost);
+
+    if (finalSalePrice < finalPurchaseCost) {
+      throw new BadRequestException(
+        'El precio de venta no puede ser menor al costo de adquisición',
+      );
+    }
+
     return this.prisma.product.update({
       where: { id },
       data: {
-        ...dto,
-        ...(dto.sku ? { sku: dto.sku.toUpperCase().trim() } : {}),
-        ...(dto.name ? { name: dto.name.trim() } : {}),
+        // ...dto,
+        // ...(dto.sku ? { sku: dto.sku.toUpperCase().trim() } : {}),
+        // ...(dto.name ? { name: dto.name.trim() } : {}),
+        ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
+        ...(dto.sku !== undefined ? { sku: dto.sku.toUpperCase().trim() } : {}),
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
+        ...(dto.purchaseCost !== undefined ? { purchaseCost: dto.purchaseCost } : {}),
+        ...(dto.salePrice !== undefined ? { salePrice: dto.salePrice } : {}),
+        ...(dto.stock !== undefined ? { stock: dto.stock } : {}),
+       ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),        
       },
       include: { category: { select: { id: true, name: true } } },
     });

@@ -18,7 +18,7 @@ export class DashboardController {
   @Get('summary')
   @Roles(Role.ADMIN)
   @ApiOperation({
-    summary: 'Obtener KPIs financieros, ganancias netas y alertas de inventario (Solo ADMIN)',
+    summary: '[ADMIN] Obtener KPIs financieros, ganancias netas y alertas de inventario',
   })
   @ApiResponse({
     status: 200,
@@ -31,10 +31,12 @@ export class DashboardController {
   @Get('export/sales-csv')
   @Roles(Role.ADMIN)
   @ApiProduces('text/csv')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
+  // @Header('Content-Type', 'text/csv; charset=utf-8')
+  // review: Cambiar charset a windows-1252 para Excel en español
+  @Header('Content-Type', 'text/csv; charset=windows-1252')
   @Header('Content-Disposition', 'attachment; filename="reporte-ventas-pos-ecommerce.csv"')
   @ApiOperation({
-    summary: 'Descargar reporte consolidado de ventas y utilidades en CSV para Excel (Solo ADMIN)',
+    summary: '[ADMIN] Descargar reporte consolidado de ventas y utilidades en CSV para Excel',
   })
   @ApiResponse({ status: 200, description: 'Archivo CSV descargable listo para abrir en Excel' })
   async exportSalesCsv(): Promise<StreamableFile> {
@@ -45,10 +47,12 @@ export class DashboardController {
   @Get('export/inventory-csv')
   @Roles(Role.ADMIN)
   @ApiProduces('text/csv')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
+  // @Header('Content-Type', 'text/csv; charset=utf-8')
+  // review: Cambiar charset a windows-1252 para Excel en español
+  @Header('Content-Type', 'text/csv; charset=windows-1252')
   @Header('Content-Disposition', 'attachment; filename="inventario-valorizado.csv"')
   @ApiOperation({
-    summary: 'Descargar inventario valorizado actual en CSV para Excel (Solo ADMIN)',
+    summary: '[ADMIN] Descargar inventario valorizado actual en CSV para Excel',
   })
   @ApiResponse({ status: 200, description: 'Archivo CSV de inventario descargable' })
   async exportInventoryCsv(): Promise<StreamableFile> {
@@ -59,7 +63,7 @@ export class DashboardController {
   @Get('audit-logs')
   @Roles(Role.ADMIN)
   @ApiOperation({
-    summary: 'Consultar historial de auditoría y eventos del sistema (Solo ADMIN)',
+     summary: '[ADMIN] Consultar historial de auditoría y eventos del sistema',
   })
   @ApiQuery({ name: 'limit', required: false, example: 50 })
   @ApiQuery({ name: 'method', required: false, example: 'POST' })
@@ -73,10 +77,12 @@ export class DashboardController {
   @Get('export/audit-logs-csv')
   @Roles(Role.ADMIN)
   @ApiProduces('text/csv')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
+  // @Header('Content-Type', 'text/csv; charset=utf-8')
+  // review: Cambiar charset a windows-1252 para Excel en español
+  @Header('Content-Type', 'text/csv; charset=windows-1252')
   @Header('Content-Disposition', 'attachment; filename="auditoria-eventos-sistema.csv"')
   @ApiOperation({
-    summary: 'Descargar bitácora de auditoría del sistema en CSV para Excel (Solo ADMIN)',
+    summary: '[ADMIN] Descargar bitácora de auditoría del sistema en CSV para Excel',
   })
   @ApiResponse({ status: 200, description: 'Archivo CSV de auditoría descargable' })
   async exportAuditLogsCsv(): Promise<StreamableFile> {
@@ -87,10 +93,12 @@ export class DashboardController {
   @Get('export/summary-csv')
   @Roles(Role.ADMIN)
   @ApiProduces('text/csv')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
+  // @Header('Content-Type', 'text/csv; charset=utf-8')
+  // review: Cambiar charset a windows-1252 para Excel en español
+  @Header('Content-Type', 'text/csv; charset=windows-1252')
   @Header('Content-Disposition', 'attachment; filename="resumen-ejecutivo-dashboard.csv"')
   @ApiOperation({
-    summary: 'Descargar resumen ejecutivo consolidado (KPIs, utilidad y stock crítico) en CSV',
+    summary: '[ADMIN] Descargar resumen ejecutivo consolidado (KPIs, utilidad y stock crítico) en CSV',
   })
   @ApiResponse({ status: 200, description: 'Archivo CSV del resumen ejecutivo descargable' })
   async exportSummaryCsv(): Promise<StreamableFile> {

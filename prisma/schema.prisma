@@ -212,6 +212,7 @@ model CashRegister {
 
 model PosSale {
   id                String        @id @default(uuid())
+  seqNum            Int           @unique @default(autoincrement()) @map("seq_num")
   cashRegisterId    String        @map("cash_register_id")
   cashierId         String        @map("cashier_id")
   customerContactId String?       @map("customer_contact_id")
@@ -279,8 +280,10 @@ model CartItem {
   @@map("cart_items")
 }
 
+
 model Order {
   id                  String      @id @default(uuid())
+  seqNum              Int         @unique @default(autoincrement()) @map("seq_num")
   customerId          String?     @map("customer_id")
   addressId           String?     @map("address_id")
   deliveryAddressText String?     @map("delivery_address_text")
@@ -296,10 +299,10 @@ model Order {
   deletedAt           DateTime?   @map("deleted_at")
   deletedBy           String?     @map("deleted_by")
 
-  customer User?            @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  address  CustomerAddress? @relation(fields: [addressId], references: [id], onDelete: Restrict)
-  items    OrderItem[]
-  transactions PaymentTransaction[] // CORRECCIÓN: Relación con transacciones de pago
+  customer     User?                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  address      CustomerAddress?     @relation(fields: [addressId], references: [id], onDelete: Restrict)
+  items        OrderItem[]
+  transactions PaymentTransaction[]  // CORRECCIÓN: Relación con transacciones de pago
 
   @@index([deletedAt])
   @@map("orders")

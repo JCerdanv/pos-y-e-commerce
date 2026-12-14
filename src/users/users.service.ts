@@ -25,6 +25,49 @@ export class UsersService {
     private readonly configService: ConfigService<EnvVars, true>,
   ) {}
 
+
+    // review: Selección reutilizable de direcciones activas para incluir en respuestas de usuario
+  private readonly addressSelect = {
+    where: { deletedAt: null },
+    select: {
+      id: true,
+      addressLine: true,
+      district: true,
+      reference: true,
+      isDefault: true,
+    },
+    orderBy: [{ isDefault: 'desc' as const }, { createdAt: 'desc' as const }],
+  };
+
+  // review: Consultar perfil propio (/me) incluyendo direcciones
+  async getOwnProfile(userId: string) {
+    if (!userId) {
+      throw new UnauthorizedException('Sesión no válida o token ausente');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        ecorreo: true,
+        fullName: true,
+        phone: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+        addresses: this.addressSelect,
+      },
+    });
+
+    if (!user || !user.isActive) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    return user;
+  }
+
+
   // 0. actualizar perfil sin cambiar ROL actuales
   async updateOwnProfile(userId: string, dto: UpdateProfileDto) {
     if (!userId) {
@@ -64,6 +107,8 @@ export class UsersService {
         role: true,
         isActive: true,
         updatedAt: true,
+        // review: Devuelve las direcciones actualizadas también al hacer PATCH /me
+        addresses: this.addressSelect,        
       },
     });
   }
@@ -114,6 +159,8 @@ export class UsersService {
           fullName: true,
           role: true,
           createdAt: true,
+          // review: Devuelve la dirección creada si el cliente la envió al registrarse
+          addresses: this.addressSelect,          
         },
       });
 
@@ -182,6 +229,8 @@ export class UsersService {
         role: true,
         isActive: true,
         createdAt: true,
+        // review: Incluye las direcciones activas de cada usuario en el listado Admin
+        addresses: this.addressSelect,        
       },
       orderBy: { createdAt: 'desc' },
     });
