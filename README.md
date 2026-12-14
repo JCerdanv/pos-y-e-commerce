@@ -10,36 +10,36 @@ Backend híbrido desarrollado con **NestJS**, **Prisma ORM v7** y **PostgreSQL (
 
 ## 1. Stack Tecnológico
 
-* **Framework:** NestJS (Node.js + TypeScript)
+* **Framework:** NestJS v12 (Node.js >= 24 + TypeScript)
 * **Base de Datos y ORM:** PostgreSQL (Supabase) + Prisma v7 (`@prisma/adapter-pg`)
-* **Autenticación y Seguridad:** JWT (`@nestjs/jwt`, Passport), `bcryptjs`, RBAC (`RolesGuard` con roles `ADMIN`, `CASHIER`, `CUSTOMER`), `ValidationPipe` estricto y `Joi` para validación de variables de entorno.
-* **Pasarela de Pagos:** MockPay Sandbox (Checkout Alojado + Webhooks asíncronos S2S).
-* **Documentación:** Swagger UI (`@nestjs/swagger`) personalizado con auto-autorización JWT, selector rápido de sesiones aisladas por usuario, filtro dinámico por rol y seguimiento de carritos/órdenes pendientes.
+* **Autenticación y Seguridad:** JWT (`@nestjs/jwt`, Passport Local/JWT), `bcryptjs`, RBAC (`RolesGuard` con roles `ADMIN`, `CASHIER`, `CUSTOMER`), `ValidationPipe` estricto y `Joi` para validación de variables de entorno.
+* **Pasarela de Pagos:** MockPay Sandbox (Checkout Alojado + Webhooks asíncronos S2S idempotentes).
+* **Documentación:** Swagger UI (`@nestjs/swagger`) personalizado con auto-autorización JWT, selector rápido de sesiones aisladas por usuario, filtro dinámico por rol, autocompletado de direcciones/checkout y seguimiento de carritos u órdenes pendientes.
 
 ---
 
 ## 2. Arquitectura y Módulos del Sistema
 
-El modelo relacional consta de **14 tablas** y **7 enums** organizados en cinco dominios funcionales:
+El modelo relacional consta de **15 tablas** y **8 enums** organizados en cinco dominios funcionales:
 
-1. **Identidad, Usuarios y Seguridad (`AuthModule`, `UsersModule`):**
-   * Registro público exclusivo para clientes (`POST /api/users/register`) y creación controlada de personal (`ADMIN`, `CASHIER`) solo por administradores.
-   * Edición segura de perfil propio (`PATCH /api/users/me`) sin posibilidad de escalar privilegios (`role` e `isActive` bloqueados).
-   * Gestión de direcciones de entrega (`CustomerAddress`) y contactos permanentes (`CustomerContact`) para clientes frecuentes de mostrador.
+1. **Identidad, Usuarios y Seguridad (`AuthModule`, `UsersModule` — 4 tablas):**
+   * Registro público exclusivo para clientes (`POST /api/users/register`) con vinculación automática de historial POS previo, y creación controlada de personal (`ADMIN`, `CASHIER`) solo por administradores.
+   * Consulta (`GET /api/users/me`) y edición segura de perfil propio (`PATCH /api/users/me`) sin posibilidad de escalar privilegios.
+   * Gestión de direcciones de entrega (`CustomerAddress`) y contactos permanentes (`CustomerContact` con historial `INACTIVE_UPDATED`) para clientes frecuentes de mostrador.
    * Recuperación de contraseña mediante tokens temporales (`PasswordResetToken`).
-2. **Catálogo e Inventario Centralizado (`CatalogModule`):**
-   * Gestión de categorías (`AUD`, `PER`, `ACC`, `GAM`) y productos con control de stock en tiempo real compartidos entre POS y E-Commerce.
-3. **Punto de Venta Físico y Caja (`PosModule`):**
-   * Apertura y cierre de turnos de caja (`CashRegister`) con arqueo de efectivo (`initialAmount`, `expectedAmount`, `actualAmount`).
-   * Registro de ventas presenciales (`PosSale`) con descuento atómico de inventario y emisión de comprobantes (`BOL-XXXX`).
-4. **Carrito, E-Commerce y Logística (`EcommerceModule`, `OrdersModule`):**
-   * Carrito persistente por usuario (`Cart` / `CartItem`) con validación de disponibilidad.
-   * Supervisión administrativa de carritos activos o en proceso (`GET /api/ecommerce/carts/active` exclusivo para `ADMIN`).
-   * Generación de órdenes web (`OrderSource.WEB`) y pedidos de redes sociales (`OrderSource.SOCIAL_MEDIA`) con seguimiento de estados (`PENDING`, `PAID`, `ON_THE_WAY`, `DELIVERED`, `CANCELLED`).
-5. **Pasarela de Pagos y Auditoría (`PaymentsModule`, `DashboardModule`):**
+2. **Catálogo e Inventario Centralizado (`CatalogModule` — 2 tablas):**
+   * Gestión de categorías (`AUD`, `PER`, `ACC`, `GAM`) y productos con control de stock en tiempo real compartidos entre POS y E-Commerce, validando que el precio de venta nunca sea inferior al costo de adquisición.
+3. **Punto de Venta Físico y Caja (`PosModule` — 3 tablas):**
+   * Apertura y cierre de turnos de caja (`CashRegister`) con arqueo de efectivo (`initialAmount`, `expectedAmount`, `actualAmount` separando efectivo de pagos digitales).
+   * Registro de ventas presenciales (`PosSale`) con descuento atómico de inventario a nivel de fila y correlativos respaldados por secuencias nativas de PostgreSQL (`BOL-XXXX`).
+4. **Carrito, E-Commerce y Logística (`EcommerceModule`, `OrdersModule` — 4 tablas):**
+   * Carrito persistente por usuario (`Cart` / `CartItem`) con validación de disponibilidad y supervisión administrativa de carritos activos (`GET /api/ecommerce/carts/active` exclusivo para `ADMIN`).
+   * Generación de órdenes web (`OrderSource.WEB`) y pedidos de redes sociales (`OrderSource.SOCIAL_MEDIA`) sin costo de envío (delivery tercerizado), correlativos secuenciales (`ORD-YYYY-XXXX`) y máquina de estados estricta (`PENDING` -> `PAID` -> `ON_THE_WAY` -> `DELIVERED` / `CANCELLED`).
+   * Cancelación directa por el cliente en órdenes pendientes (`PATCH /api/orders/:id/cancel`) o por personal (`PATCH /api/orders/:id/status`) con reposición automática y transaccional de stock.
+5. **Auditoría y Pasarela de Pagos (`PaymentsModule`, `DashboardModule` — 2 tablas):**
    * Creación de intenciones de pago (`POST /api/payments/create-intent/:orderId`) con **reutilización automática de `checkoutUrl`** si ya existe una transacción `PENDING` para evitar cobros duplicados.
-   * Receptor público de notificaciones asíncronas (`POST /api/payments/webhook`) con idempotencia, actualización de orden a `PAID` y descuento transaccional de stock.
-   * Auditoría completa de peticiones HTTP (`AuditLog`) y reportes ejecutivos en `DashboardModule`.
+   * Receptor público de notificaciones asíncronas (`POST /api/payments/webhook`) con control de idempotencia y protección contra webhooks tardíos.
+   * Auditoría completa de peticiones HTTP (`AuditLog`), KPIs de rentabilidad neta, alertas de bajo stock y exportaciones CSV compatibles con Excel en español (`Windows-1252`).
 
 ---
 
@@ -104,12 +104,12 @@ Una vez iniciado, accede a la documentación interactiva en `http://localhost:30
 
 ## 6. Flujo de Integración y Pruebas con MockPay Sandbox
 
-1. **Crear Orden (`POST /api/ecommerce/checkout`):** El cliente confirma su carrito y genera una orden en estado `PENDING`.
+1. **Crear Orden (`POST /api/ecommerce/checkout`):** El cliente confirma su carrito, genera una orden en estado `PENDING` y reserva el stock de forma atómica en PostgreSQL.
 2. **Generar Intención de Pago (`POST /api/payments/create-intent/:orderId`):** El backend solicita el link a MockPay enviando el `order_id` en `metadata` y guarda la transacción en `payment_transactions`. Si ya existe un intento `PENDING`, devuelve el mismo `checkoutUrl` (`reused: true`).
 3. **Procesar Pago en Checkout Alojado:** El cliente abre el `checkoutUrl` en su navegador e ingresa una tarjeta de prueba:
    * **Pago Exitoso:** `4242 4242 4242 4242` (cualquier fecha futura y CVV).
-   * **Fondos Insuficientes:** `4000 0000 0000 0002`.
-4. **Confirmación Asíncrona (`POST /api/payments/webhook`):** Tras 2 segundos de latencia simulada, MockPay notifica al servidor. Si el estado es `SUCCEEDED`, Prisma ejecuta una transacción atómica que marca el pago como `SUCCEEDED`, actualiza la orden a `PAID` y descuenta el stock de los productos.
+   * **Fondos Insuficientes:** `4000 0000 0000 0002` (si la orden se cancela posteriormente mediante `PATCH /api/orders/:id/cancel`, el stock reservado se libera automáticamente).
+4. **Confirmación Asíncrona (`POST /api/payments/webhook`):** Tras recibir la notificación de MockPay, si el estado es `SUCCEEDED`, Prisma ejecuta una transacción idempotente que registra el pago como `SUCCEEDED` y actualiza la orden a `PAID` para su despacho logístico.
 
 ---
 
