@@ -41,15 +41,20 @@ export class PaymentsController {
       return this.paymentsService.createPaymentIntent(user, orderId);
     }
   
+    
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
-  // CORRECCIÓN: Desactivar forbidNonWhitelisted solo en este endpoint para aceptar campos extra de MockPay
   @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }))
-  @ApiOperation({ summary: '[ADMIN] Webhook S2S público que recibe la confirmación de MockPay' })
+  // review: Cambiar etiqueta de [ADMIN] a [PÚBLICO] para reflejar que es un receptor S2S sin JWT
+  @ApiOperation({
+    summary: '[PÚBLICO] Webhook S2S que recibe la confirmación asíncrona de MockPay',
+    description: 'Endpoint público invocado directamente por los servidores de MockPay (no requiere token JWT).',
+  })
   receiveWebhook(@Body() payload: MockpayWebhookDto) {
     return this.paymentsService.handleMockpayWebhook(payload);
   }
 
+  
   // REVISIÓN: Endpoint GET /api/payments/transactions para auditar webhooks en Swagger
   @Get('transactions')
   @ApiBearerAuth()
